@@ -23,8 +23,8 @@ import (
 // Use is one expanded use line.
 type Use struct {
 	Span token.Span // the use line, in the scenario file
-	Ref  string     // "orders.create"
-	Item token.Span // the name of the request it expanded; zero when it resolved to nothing
+	Ref  string     // "orders.create", or "orders.create.no_stock" for a scenario
+	Item token.Span // the name of the request or scenario it expanded; zero when it resolved to nothing
 }
 
 // Result is an expansion.
@@ -451,6 +451,33 @@ func (e *expander) resolve(u *unit, use *ast.UseDecl) (coll *ast.Collection, ite
 	return nil, nil, false
 }
 
+// itemScenario finds the scenario of r a use names: nil when it names none, and
+// false, reported, when r does not have it.
+func (e *expander) itemScenario(use *ast.UseDecl, r *ast.RequestDecl) (*ast.ItemScenario, bool) {
+	if use.Scenario.Text == "" {
+		return nil, true
+	}
+	var names []string
+	for _, d := range r.Scenarios {
+		s, ok := d.(*ast.ItemScenario)
+		if !ok {
+			continue
+		}
+		if s.Name.Value == use.Scenario.Value {
+			return s, true
+		}
+		names = append(names, s.Name.Value)
+	}
+	item := use.Collection.Value + "." + use.Item.Value
+	ref := e.bag.Error(use.Scenario.Span, diag.UnknownItem, "%s has no scenario %q", item, use.Scenario.Value)
+	if len(names) == 0 {
+		ref.Hintf("%s has no scenarios; call it as %s", item, item)
+	} else if !ref.DidYouMean(use.Scenario.Value, names) {
+		ref.Hintf("%s has %s", item, strings.Join(names, ", "))
+	}
+	return nil, false
+}
+
 // itemName is a request's name, "" for anything else.
 func itemName(d ast.Decl) string {
 	if r, ok := d.(*ast.RequestDecl); ok {
@@ -477,8 +504,8 @@ func keys(m map[string]*ast.Collection) []string {
 }
 
 // expandUse returns the step one use stands for: its request written out,
-// its parameters bound to the use's arguments, then its override lines
-// applied, then `as` renaming the step's captures. u is the scenario's file,
+// the lines of the scenario the use names applied, its parameters bound to the
+// use's arguments, then the use's override lines applied, then `as` renaming the step's captures. u is the scenario's file,
 // and sc the context the use reads a missing input from.
 func (e *expander) expandUse(u *unit, use *ast.UseDecl, sc *scope) []ast.Decl {
 	e.res.Uses = append(e.res.Uses, Use{Span: use.Span(), Ref: use.Ref()})
@@ -489,23 +516,26 @@ func (e *expander) expandUse(u *unit, use *ast.UseDecl, sc *scope) []ast.Decl {
 		return nil
 	}
 	e.res.Uses[via-1].Item = itemSpan(item)
-	// By the name the use reads the collection by, never its title.
-	key := use.Collection.Value + "." + itemName(item)
-	e.res.Uses[via-1].Ref = key
 	stamp := stampVia(via)
 
 	switch it := item.(type) {
 	case *ast.RequestDecl:
-		env, ok := e.bind(use, it, inputs(it), sc, stamp)
+		scen, ok := e.itemScenario(use, it)
 		if !ok {
 			return nil
 		}
-		s := requestStep(it, stepName(use, it.Name.Value), env, stamp)
+		if scen != nil {
+			e.res.Uses[via-1].Item = scen.Name.Span
+		}
+		env, ok := e.bind(use, it, scen, inputs(it), sc, stamp)
+		if !ok {
+			return nil
+		}
+		s := e.requestStep(it, scen, stepName(use), env, via)
 		if use.Label.Text != "" {
-			// The call's own label wins over the item's.
+			// The call's own label wins over the scenario's and the item's.
 			s.LabelAs, s.Label = use.LabelAs, use.Label
 		}
-		e.writtenLiteral(s, it.Action)
 		e.override(via, s, use.Lines)
 		if use.Alias.Text != "" {
 			e.renameCaptures([]*ast.StepDecl{s}, use.Alias.Value, via)
@@ -515,11 +545,15 @@ func (e *expander) expandUse(u *unit, use *ast.UseDecl, sc *scope) []ast.Decl {
 	return nil
 }
 
-// requestStep is r written out as a step called name, with its parameters
-// replaced by their values at this use. name is a token of no span: its kind
-// says how `artemis expand` prints it. The step takes r's label, and a call
-// with a label of its own puts it in place after.
-func requestStep(r *ast.RequestDecl, name token.Token, env map[string]ast.Expr, stamp func(token.Token) token.Token) *ast.StepDecl {
+// requestStep is r written out as a step called name, brought in by use via,
+// with its parameters replaced by their values at this use. name is a token of
+// no span: its kind says how `artemis expand` prints it. The step takes scen's
+// label, else r's, and a call with a label of its own puts it in place after.
+//
+// scen, when it is not nil, is the scenario of r the use names. Its lines are
+// applied before the parameters are replaced, because they read them too.
+func (e *expander) requestStep(r *ast.RequestDecl, scen *ast.ItemScenario, name token.Token, env map[string]ast.Expr, via int) *ast.StepDecl {
+	stamp := stampVia(via)
 	cl := ast.Clone(r, stamp)
 	name.Span = cl.Name.Span
 	s := &ast.StepDecl{
@@ -532,6 +566,14 @@ func requestStep(r *ast.RequestDecl, name token.Token, env map[string]ast.Expr, 
 		Body:    cl.Body,
 		RBrace:  cl.RBrace,
 	}
+	e.writtenLiteral(s, s.Action)
+	if scen != nil {
+		sc := ast.Clone(scen, stamp)
+		if sc.Label.Text != "" {
+			s.LabelAs, s.Label = sc.LabelAs, sc.Label
+		}
+		e.apply(via, s, sc.Lines)
+	}
 	substStep(s, env)
 	return s
 }
@@ -539,8 +581,8 @@ func requestStep(r *ast.RequestDecl, name token.Token, env map[string]ast.Expr, 
 // stepName is the name of the step use expands to: the call's id as it was
 // written -- an identifier, or a quoted name in the old form -- or, for an
 // old use with no name, its alias or its reference, in quotes.
-func stepName(use *ast.UseDecl, item string) token.Token {
-	name := prefix(use, item)
+func stepName(use *ast.UseDecl) token.Token {
+	name := prefix(use)
 	if use.Name.Kind == token.Ident {
 		return synth(token.Ident, name, name, token.Span{})
 	}

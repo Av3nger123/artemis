@@ -8,14 +8,14 @@ import (
 
 // prefix is what a use's step is named: the step form's own name, else its
 // alias when it has one, else the ref as the use writes it, "orders.create".
-func prefix(use *ast.UseDecl, item string) string {
+func prefix(use *ast.UseDecl) string {
 	if use.Name.Text != "" {
 		return use.StepName()
 	}
 	if use.Alias.Text != "" {
 		return use.Alias.Value
 	}
-	return use.Collection.Value + "." + item
+	return use.Ref()
 }
 
 // renameCaptures applies `as alias` to the step one use expanded to: every

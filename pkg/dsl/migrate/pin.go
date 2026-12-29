@@ -89,7 +89,7 @@ func (m *migration) pin(file string, body []ast.Decl, colls map[string]*ast.Coll
 		passed := map[string]bool{}
 		last := -1
 		for i, l := range c.use.Lines {
-			if f, ok := l.(*ast.Field); ok && !token.IsUseLine(f.Name.Value) {
+			if f, ok := l.(*ast.Field); ok && !token.IsOverride(f.Name.Value, f.Key != nil) {
 				passed[f.Name.Value] = true
 				last = i
 			}
