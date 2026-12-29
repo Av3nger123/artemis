@@ -75,8 +75,18 @@ func (e *enc) requestDecl(r *ast.RequestDecl) *obj {
 	return o.set("inputs", e.list(inputs)).
 		set("action", e.node(r.Action)).
 		set("body", e.list(toNodes(r.Body))).
+		set("scenarios", e.list(toNodes(r.Scenarios))).
 		span().
 		comments(append(append(toks(r.Keyword, r.Name), nodeToks(r.Params)...), toks(r.LabelAs, r.Label)...), r.LBrace, r.RBrace).done()
+}
+
+func (e *enc) itemScenario(s *ast.ItemScenario) *obj {
+	return start(kindItemScenario, s).
+		set("name", s.Name.Text).
+		set("label", nameObj(s.Label)).
+		set("lines", e.list(toNodes(s.Lines))).
+		span().
+		comments(toks(s.Keyword, s.Name, s.LabelAs, s.Label), s.LBrace, s.RBrace).done()
 }
 
 // useDecl leaves collection out for a bare ref and alias out when
@@ -94,10 +104,11 @@ func (e *enc) useDecl(u *ast.UseDecl) *obj {
 	return b.
 		set("collection", optional(u.Collection.Text)).
 		set("item", u.Item.Text).
+		set("scenario", optional(u.Scenario.Text)).
 		set("alias", optional(u.Alias.Text)).
 		set("lines", e.list(toNodes(u.Lines))).
 		span().
-		comments(toks(u.Step, u.Name, u.LabelAs, u.Label, u.Assign, u.Keyword, u.Collection, u.Dot, u.Item, u.As, u.Alias), u.LBrace, u.RBrace).done()
+		comments(toks(u.Step, u.Name, u.LabelAs, u.Label, u.Assign, u.Keyword, u.Collection, u.Dot, u.Item, u.ScenarioDot, u.Scenario, u.As, u.Alias), u.LBrace, u.RBrace).done()
 }
 
 // present records key even when list is empty, for the one field whose
@@ -300,7 +311,61 @@ func requestDecl(f fields) (*ast.RequestDecl, error) {
 	if r.Body, err = stmts(body, stepStmt); err != nil {
 		return nil, err
 	}
+	scenarios, err := f.list("scenarios")
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range scenarios {
+		o, err := it.object()
+		if err != nil {
+			return nil, err
+		}
+		s, err := itemScenario(o)
+		if err != nil {
+			return nil, err
+		}
+		r.Scenarios = append(r.Scenarios, s)
+	}
 	return r, braced(f, &r.Keyword, &r.LBrace, &r.RBrace)
+}
+
+func itemScenario(f fields) (*ast.ItemScenario, error) {
+	kind, err := f.kind()
+	if err != nil {
+		return nil, err
+	}
+	if kind != kindItemScenario {
+		return nil, badKind(f, kind, "an item's scenario")
+	}
+	name, err := f.str("name")
+	if err != nil {
+		return nil, err
+	}
+	s := &ast.ItemScenario{
+		Keyword: syn(token.Ident, "scenario"),
+		Name:    syn(token.Ident, name),
+		LBrace:  syn(token.LBrace, "{"),
+		RBrace:  syn(token.RBrace, "}"),
+	}
+	if s.LabelAs, s.Label, err = labelOf(f); err != nil {
+		return nil, err
+	}
+	lines, err := f.list("lines")
+	if err != nil {
+		return nil, err
+	}
+	if s.Lines, err = stmts(lines, scenarioLine); err != nil {
+		return nil, err
+	}
+	return s, braced(f, &s.Keyword, &s.LBrace, &s.RBrace)
+}
+
+// scenarioLine is one line of an item's scenario: a use line, or a var.
+func scenarioLine(f fields) (ast.Stmt, error) {
+	if kind, err := f.kind(); err == nil && kind == kindCapture {
+		return capture(f)
+	}
+	return useLine(f)
 }
 
 // itemInput is one input of an item: a var.
@@ -326,6 +391,10 @@ func useDecl(f fields) (*ast.UseDecl, error) {
 	if err != nil {
 		return nil, err
 	}
+	scenario, err := f.optStr("scenario")
+	if err != nil {
+		return nil, err
+	}
 	alias, err := f.optStr("alias")
 	if err != nil {
 		return nil, err
@@ -348,6 +417,9 @@ func useDecl(f fields) (*ast.UseDecl, error) {
 	}
 	if coll != "" {
 		u.Collection, u.Dot = syn(token.Ident, coll), syn(token.Dot, ".")
+	}
+	if scenario != "" {
+		u.ScenarioDot, u.Scenario = syn(token.Dot, "."), syn(token.Ident, scenario)
 	}
 	if alias != "" {
 		u.As, u.Alias = syn(token.Ident, "as"), syn(token.Ident, alias)

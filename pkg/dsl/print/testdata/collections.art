@@ -3,9 +3,15 @@ collection collections as "orders" {
   request create(sku,qty=1) { post "x" { body = {"sku": sku} }
     expect status == 201 }
   request pay(id) { post "y/${id}"
-      expect status == 200 }
+      expect status == 200
+    # refused without the money
+    scenario broke as "No money" { id = "none", drop expects, expect status == 402 # payment required
+      var why = body.reason }
+    scenario   other{ id="b" }
+    }
 }
 scenario rush {
   use orders.create as rush { sku = "A-1", body.qty = 5, drop expects, drop captures, expect status == 202 }
+  use orders.pay.broke
   use orders.pay { id = rush_id, header "X" = "1" }
 }

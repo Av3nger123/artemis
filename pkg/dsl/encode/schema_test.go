@@ -91,6 +91,8 @@ func TestEveryGroupKindIsAcceptedThere(t *testing.T) {
 		"expression":     func(f fields) error { _, err := exprIn(f); return err },
 		"collectionItem": func(f fields) error { _, err := collectionItem(f); return err },
 		"itemInput":      func(f fields) error { _, err := itemInput(f); return err },
+		"itemScenario":   func(f fields) error { _, err := itemScenario(f); return err },
+		"scenarioLine":   func(f fields) error { _, err := scenarioLine(f); return err },
 		"param":          func(f fields) error { _, err := param(f); return err },
 		"useLine":        func(f fields) error { _, err := useLine(f); return err },
 		"forClause":      func(f fields) error { _, err := forNode(f); return err },

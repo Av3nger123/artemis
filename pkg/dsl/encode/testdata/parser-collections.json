@@ -1132,11 +1132,169 @@
               "blankAbove": true
             }
           },
+          "scenarios": [
+            {
+              "kind": "itemScenario",
+              "name": "empty_table",
+              "label": {
+                "text": "\"No rows\"",
+                "value": "No rows"
+              },
+              "lines": [
+                {
+                  "kind": "field",
+                  "name": "db_url",
+                  "value": {
+                    "kind": "literal",
+                    "literal": "string",
+                    "text": "\"sqlite://none\"",
+                    "value": "sqlite://none",
+                    "span": {
+                      "file": "../parser/testdata/collections.art",
+                      "line": 49,
+                      "col": 16,
+                      "endLine": 49,
+                      "endCol": 31,
+                      "offset": 1084
+                    }
+                  },
+                  "span": {
+                    "file": "../parser/testdata/collections.art",
+                    "line": 49,
+                    "col": 7,
+                    "endLine": 49,
+                    "endCol": 31,
+                    "offset": 1075
+                  },
+                  "comments": {
+                    "after": [
+                      "# another database"
+                    ]
+                  }
+                },
+                {
+                  "kind": "drop",
+                  "what": "expects",
+                  "span": {
+                    "file": "../parser/testdata/collections.art",
+                    "line": 50,
+                    "col": 7,
+                    "endLine": 50,
+                    "endCol": 19,
+                    "offset": 1125
+                  }
+                },
+                {
+                  "kind": "expect",
+                  "value": {
+                    "kind": "binary",
+                    "op": "==",
+                    "x": {
+                      "kind": "ident",
+                      "name": "rows",
+                      "span": {
+                        "file": "../parser/testdata/collections.art",
+                        "line": 51,
+                        "col": 14,
+                        "endLine": 51,
+                        "endCol": 18,
+                        "offset": 1151
+                      }
+                    },
+                    "y": {
+                      "kind": "array",
+                      "span": {
+                        "file": "../parser/testdata/collections.art",
+                        "line": 51,
+                        "col": 22,
+                        "endLine": 51,
+                        "endCol": 24,
+                        "offset": 1159
+                      }
+                    },
+                    "span": {
+                      "file": "../parser/testdata/collections.art",
+                      "line": 51,
+                      "col": 14,
+                      "endLine": 51,
+                      "endCol": 24,
+                      "offset": 1151
+                    }
+                  },
+                  "span": {
+                    "file": "../parser/testdata/collections.art",
+                    "line": 51,
+                    "col": 7,
+                    "endLine": 51,
+                    "endCol": 24,
+                    "offset": 1144
+                  },
+                  "class": "complex"
+                },
+                {
+                  "kind": "capture",
+                  "keyword": "var",
+                  "name": "found",
+                  "value": {
+                    "kind": "ident",
+                    "name": "affected",
+                    "span": {
+                      "file": "../parser/testdata/collections.art",
+                      "line": 52,
+                      "col": 19,
+                      "endLine": 52,
+                      "endCol": 27,
+                      "offset": 1180
+                    }
+                  },
+                  "span": {
+                    "file": "../parser/testdata/collections.art",
+                    "line": 52,
+                    "col": 7,
+                    "endLine": 52,
+                    "endCol": 27,
+                    "offset": 1168
+                  }
+                }
+              ],
+              "span": {
+                "file": "../parser/testdata/collections.art",
+                "line": 48,
+                "col": 5,
+                "endLine": 53,
+                "endCol": 6,
+                "offset": 1033
+              },
+              "comments": {
+                "above": [
+                  {
+                    "text": "# A variation of the item, named: the lines a step may write, and vars.",
+                    "blank": true
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "itemScenario",
+              "name": "again",
+              "span": {
+                "file": "../parser/testdata/collections.art",
+                "line": 55,
+                "col": 5,
+                "endLine": 55,
+                "endCol": 22,
+                "offset": 1200
+              },
+              "comments": {
+                "blankAbove": true
+              }
+            }
+          ],
           "span": {
             "file": "../parser/testdata/collections.art",
             "line": 40,
             "col": 3,
-            "endLine": 46,
+            "endLine": 56,
             "endCol": 4,
             "offset": 862
           },
@@ -1149,7 +1307,7 @@
         "file": "../parser/testdata/collections.art",
         "line": 3,
         "col": 1,
-        "endLine": 47,
+        "endLine": 57,
         "endCol": 2,
         "offset": 19
       },
@@ -1180,20 +1338,20 @@
                 "value": "A-1",
                 "span": {
                   "file": "../parser/testdata/collections.art",
-                  "line": 51,
+                  "line": 61,
                   "col": 11,
-                  "endLine": 51,
+                  "endLine": 61,
                   "endCol": 16,
-                  "offset": 1015
+                  "offset": 1281
                 }
               },
               "span": {
                 "file": "../parser/testdata/collections.art",
-                "line": 51,
+                "line": 61,
                 "col": 5,
-                "endLine": 51,
+                "endLine": 61,
                 "endCol": 16,
-                "offset": 1009
+                "offset": 1275
               }
             },
             {
@@ -1206,11 +1364,11 @@
                 "value": "X-Priority",
                 "span": {
                   "file": "../parser/testdata/collections.art",
-                  "line": 52,
+                  "line": 62,
                   "col": 12,
-                  "endLine": 52,
+                  "endLine": 62,
                   "endCol": 24,
-                  "offset": 1032
+                  "offset": 1298
                 }
               },
               "value": {
@@ -1220,20 +1378,20 @@
                 "value": "high",
                 "span": {
                   "file": "../parser/testdata/collections.art",
-                  "line": 52,
+                  "line": 62,
                   "col": 27,
-                  "endLine": 52,
+                  "endLine": 62,
                   "endCol": 33,
-                  "offset": 1047
+                  "offset": 1313
                 }
               },
               "span": {
                 "file": "../parser/testdata/collections.art",
-                "line": 52,
+                "line": 62,
                 "col": 5,
-                "endLine": 52,
+                "endLine": 62,
                 "endCol": 33,
-                "offset": 1025
+                "offset": 1291
               }
             },
             {
@@ -1248,20 +1406,20 @@
                 "value": "5",
                 "span": {
                   "file": "../parser/testdata/collections.art",
-                  "line": 53,
+                  "line": 63,
                   "col": 16,
-                  "endLine": 53,
+                  "endLine": 63,
                   "endCol": 17,
-                  "offset": 1069
+                  "offset": 1335
                 }
               },
               "span": {
                 "file": "../parser/testdata/collections.art",
-                "line": 53,
+                "line": 63,
                 "col": 5,
-                "endLine": 53,
+                "endLine": 63,
                 "endCol": 17,
-                "offset": 1058
+                "offset": 1324
               }
             },
             {
@@ -1269,11 +1427,11 @@
               "what": "expects",
               "span": {
                 "file": "../parser/testdata/collections.art",
-                "line": 54,
+                "line": 64,
                 "col": 5,
-                "endLine": 54,
+                "endLine": 64,
                 "endCol": 17,
-                "offset": 1075
+                "offset": 1341
               }
             },
             {
@@ -1281,11 +1439,11 @@
               "what": "captures",
               "span": {
                 "file": "../parser/testdata/collections.art",
-                "line": 55,
+                "line": 65,
                 "col": 5,
-                "endLine": 55,
+                "endLine": 65,
                 "endCol": 18,
-                "offset": 1092
+                "offset": 1358
               }
             },
             {
@@ -1298,11 +1456,11 @@
                   "name": "status",
                   "span": {
                     "file": "../parser/testdata/collections.art",
-                    "line": 56,
+                    "line": 66,
                     "col": 12,
-                    "endLine": 56,
+                    "endLine": 66,
                     "endCol": 18,
-                    "offset": 1117
+                    "offset": 1383
                   }
                 },
                 "y": {
@@ -1312,40 +1470,40 @@
                   "value": "202",
                   "span": {
                     "file": "../parser/testdata/collections.art",
-                    "line": 56,
+                    "line": 66,
                     "col": 22,
-                    "endLine": 56,
+                    "endLine": 66,
                     "endCol": 25,
-                    "offset": 1127
+                    "offset": 1393
                   }
                 },
                 "span": {
                   "file": "../parser/testdata/collections.art",
-                  "line": 56,
+                  "line": 66,
                   "col": 12,
-                  "endLine": 56,
+                  "endLine": 66,
                   "endCol": 25,
-                  "offset": 1117
+                  "offset": 1383
                 }
               },
               "span": {
                 "file": "../parser/testdata/collections.art",
-                "line": 56,
+                "line": 66,
                 "col": 5,
-                "endLine": 56,
+                "endLine": 66,
                 "endCol": 25,
-                "offset": 1110
+                "offset": 1376
               },
               "class": "complex"
             }
           ],
           "span": {
             "file": "../parser/testdata/collections.art",
-            "line": 50,
+            "line": 60,
             "col": 3,
-            "endLine": 57,
+            "endLine": 67,
             "endCol": 4,
-            "offset": 977
+            "offset": 1243
           }
         },
         {
@@ -1361,20 +1519,20 @@
                 "name": "rush_order_id",
                 "span": {
                   "file": "../parser/testdata/collections.art",
-                  "line": 59,
+                  "line": 69,
                   "col": 16,
-                  "endLine": 59,
+                  "endLine": 69,
                   "endCol": 29,
-                  "offset": 1169
+                  "offset": 1435
                 }
               },
               "span": {
                 "file": "../parser/testdata/collections.art",
-                "line": 59,
+                "line": 69,
                 "col": 5,
-                "endLine": 59,
+                "endLine": 69,
                 "endCol": 29,
-                "offset": 1158
+                "offset": 1424
               }
             },
             {
@@ -1391,30 +1549,30 @@
                     "value": "CARD",
                     "span": {
                       "file": "../parser/testdata/collections.art",
-                      "line": 60,
+                      "line": 70,
                       "col": 16,
-                      "endLine": 60,
+                      "endLine": 70,
                       "endCol": 22,
-                      "offset": 1198
+                      "offset": 1464
                     }
                   }
                 ],
                 "span": {
                   "file": "../parser/testdata/collections.art",
-                  "line": 60,
+                  "line": 70,
                   "col": 12,
-                  "endLine": 60,
+                  "endLine": 70,
                   "endCol": 23,
-                  "offset": 1194
+                  "offset": 1460
                 }
               },
               "span": {
                 "file": "../parser/testdata/collections.art",
-                "line": 60,
+                "line": 70,
                 "col": 5,
-                "endLine": 60,
+                "endLine": 70,
                 "endCol": 23,
-                "offset": 1187
+                "offset": 1453
               }
             },
             {
@@ -1427,11 +1585,11 @@
                 "value": "X-Trace",
                 "span": {
                   "file": "../parser/testdata/collections.art",
-                  "line": 61,
+                  "line": 71,
                   "col": 12,
-                  "endLine": 61,
+                  "endLine": 71,
                   "endCol": 21,
-                  "offset": 1217
+                  "offset": 1483
                 }
               },
               "value": {
@@ -1441,30 +1599,30 @@
                 "value": "1",
                 "span": {
                   "file": "../parser/testdata/collections.art",
-                  "line": 61,
+                  "line": 71,
                   "col": 24,
-                  "endLine": 61,
+                  "endLine": 71,
                   "endCol": 27,
-                  "offset": 1229
+                  "offset": 1495
                 }
               },
               "span": {
                 "file": "../parser/testdata/collections.art",
-                "line": 61,
+                "line": 71,
                 "col": 5,
-                "endLine": 61,
+                "endLine": 71,
                 "endCol": 27,
-                "offset": 1210
+                "offset": 1476
               }
             }
           ],
           "span": {
             "file": "../parser/testdata/collections.art",
-            "line": 58,
+            "line": 68,
             "col": 3,
-            "endLine": 62,
+            "endLine": 72,
             "endCol": 4,
-            "offset": 1137
+            "offset": 1403
           }
         },
         {
@@ -1487,20 +1645,20 @@
                 "value": "B-2",
                 "span": {
                   "file": "../parser/testdata/collections.art",
-                  "line": 66,
+                  "line": 76,
                   "col": 11,
-                  "endLine": 66,
+                  "endLine": 76,
                   "endCol": 16,
-                  "offset": 1368
+                  "offset": 1634
                 }
               },
               "span": {
                 "file": "../parser/testdata/collections.art",
-                "line": 66,
+                "line": 76,
                 "col": 5,
-                "endLine": 66,
+                "endLine": 76,
                 "endCol": 16,
-                "offset": 1362
+                "offset": 1628
               }
             },
             {
@@ -1508,21 +1666,21 @@
               "what": "vars",
               "span": {
                 "file": "../parser/testdata/collections.art",
-                "line": 67,
+                "line": 77,
                 "col": 5,
-                "endLine": 67,
+                "endLine": 77,
                 "endCol": 14,
-                "offset": 1378
+                "offset": 1644
               }
             }
           ],
           "span": {
             "file": "../parser/testdata/collections.art",
-            "line": 65,
+            "line": 75,
             "col": 3,
-            "endLine": 68,
+            "endLine": 78,
             "endCol": 4,
-            "offset": 1318
+            "offset": 1584
           },
           "comments": {
             "above": [
@@ -1532,15 +1690,36 @@
               }
             ]
           }
+        },
+        {
+          "kind": "use",
+          "name": {
+            "text": "none",
+            "value": "none"
+          },
+          "collection": "orders",
+          "item": "seed",
+          "scenario": "empty_table",
+          "span": {
+            "file": "../parser/testdata/collections.art",
+            "line": 80,
+            "col": 3,
+            "endLine": 80,
+            "endCol": 41,
+            "offset": 1661
+          },
+          "comments": {
+            "blankAbove": true
+          }
         }
       ],
       "span": {
         "file": "../parser/testdata/collections.art",
-        "line": 49,
+        "line": 59,
         "col": 1,
-        "endLine": 69,
+        "endLine": 81,
         "endCol": 2,
-        "offset": 959
+        "offset": 1225
       },
       "comments": {
         "blankAbove": true

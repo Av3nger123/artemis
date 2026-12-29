@@ -321,6 +321,15 @@ func (p *pres) descend(n ast.Node, c ctx) {
 			items = append(items, in)
 		}
 		p.list(append(items, stepItems(&ast.StepDecl{Action: v.Action, Body: v.Body})...), c)
+		p.list(decls(v.Scenarios), c)
+		p.tok(v.RBrace)
+	case *ast.ItemScenario:
+		p.tok(v.Keyword)
+		p.tok(v.Name)
+		p.tok(v.LabelAs)
+		p.tok(v.Label)
+		p.tok(v.LBrace)
+		p.list(stmts(v.Lines), c)
 		p.tok(v.RBrace)
 	case *ast.UseDecl:
 		p.tok(v.Step)
@@ -332,6 +341,8 @@ func (p *pres) descend(n ast.Node, c ctx) {
 		p.tok(v.Collection)
 		p.tok(v.Dot)
 		p.tok(v.Item)
+		p.tok(v.ScenarioDot)
+		p.tok(v.Scenario)
 		p.tok(v.As)
 		p.tok(v.Alias)
 		p.tok(v.LBrace)
@@ -434,7 +445,7 @@ func lineOriented(n ast.Node) bool {
 		*ast.BlockDecl, *ast.Clause,
 		*ast.Request, *ast.Run, *ast.DB, *ast.Browser, *ast.BrowserAct,
 		*ast.Field, *ast.Expect, *ast.Capture,
-		*ast.Import, *ast.Collection, *ast.RequestDecl, *ast.UseDecl,
+		*ast.Import, *ast.Collection, *ast.RequestDecl, *ast.ItemScenario, *ast.UseDecl,
 		*ast.BodySet, *ast.Drop,
 		*ast.Flow, *ast.FlowRef, *ast.Set:
 		return true

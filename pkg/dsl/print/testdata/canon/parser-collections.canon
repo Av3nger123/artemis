@@ -33,6 +33,16 @@ collection collections as "orders" {
     var db_url = env("DB_URL")
 
     db db_url { sql = "select 1" }
+
+    # A variation of the item, named: the lines a step may write, and vars.
+    scenario empty_table as "No rows" {
+      db_url = "sqlite://none" # another database
+      drop expects
+      expect rows == []
+      var found = affected
+    }
+
+    scenario again {}
   }
 }
 
@@ -52,4 +62,6 @@ scenario rush {
     sku = "B-2"
     drop vars
   }
+
+  step none = orders.seed.empty_table {}
 }

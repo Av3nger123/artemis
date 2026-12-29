@@ -26,7 +26,10 @@ Collection    = "collection" Ident [ Label ] "{" { ItemDecl } "}" ;
    request an HTTP verb, a command run, a query db. The vars above the action
    are the item's inputs, and the vars after it its outputs. *)
 ItemDecl      = ( "request" | "command" | "query" ) Ident [ Label ]
-                "{" { VarDecl } Action { StepStmt } "}" ;
+                "{" { VarDecl } Action { StepStmt } { ItemScenario } "}" ;
+(* A variation of the item: what a step that calls the item may write, and
+   vars that are outputs of its own. *)
+ItemScenario  = "scenario" Ident [ Label ] "{" { UseLine | StepVar } "}" ;
 
 (* Lower-case words, written out: a run selects before it evaluates. *)
 TagsDecl      = "tags" "=" "[" [ String { "," String } ] "]" ;
@@ -44,7 +47,7 @@ FlowBody      = "{" { StepDecl | UseDecl | Flow } "}" ;
 (* A step that calls a collection item: its lines set the item's inputs, and
    override what it sends and expects. as prefixes the vars it writes. *)
 UseDecl       = "step" Ident [ Label ] "=" ItemRef [ "as" Ident ] "{" { UseLine } "}" ;
-ItemRef       = Ident "." Ident ;
+ItemRef       = Ident "." Ident [ "." Ident ] ;
 UseLine       = Ident "=" Expr
               | ReqField
               | "body" "." Ident { "." Ident } "=" Expr
