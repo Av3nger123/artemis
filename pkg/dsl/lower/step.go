@@ -101,6 +101,11 @@ type Step struct {
 	// have the thing it would clean up, and is skipped.
 	Needs []string
 
+	// Missing are the required inputs nothing gave a value to. Only a run of a
+	// whole collection sets it: any other call without one does not compile.
+	// Model fails on it, so the step fails and nothing is sent.
+	Missing []string
+
 	// secretNames are the bindings declared `secret` and in scope for this
 	// step: the scenario's secret vars, plus the secret captures of the steps
 	// above this one. ART-54.
@@ -134,6 +139,9 @@ func (s *Step) Model(env *eval.Env) (models.Step, error) {
 		Name: s.Name,
 		Type: s.Type,
 		Line: s.Line,
+	}
+	if len(s.Missing) > 0 {
+		return out, fmt.Errorf("needs %s", strings.Join(s.Missing, ", "))
 	}
 
 	timeout, err := duration(s.Timeout, env)

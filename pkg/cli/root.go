@@ -83,7 +83,7 @@ func Init() {
 	// One collection item, or every item of one collection, in place of the
 	// file's scenarios: what an API client's Send needs. See item.go.
 	runCmd.Flags().String(itemFlag, "",
-		"Run one item of a collection file (collection.item), or every item of one collection (collection), instead of its scenarios")
+		"Run one item of a collection file (collection.item), one scenario of it (collection.item.scenario), or every item of the collection with its scenarios (collection)")
 	runCmd.Flags().StringArray(argFlag, nil,
 		"With --item: pass a parameter as name=value. The value is a string, sent as written. Repeatable")
 	runCmd.Flags().String(argsFileFlag, "",
