@@ -173,6 +173,9 @@ const noValue = "artemis_no_value"
 // an argument meant for every item, and an input with no value is returned, by
 // step id, for that one step to fail on.
 func itemFlow(tree *ast.File, ref string, args map[string]any) (string, map[string][]string, error) {
+	if strings.Contains(ref, ".") && slices.Contains(strings.Split(ref, "."), "") {
+		return "", nil, fmt.Errorf("--item %s: a name is missing beside a dot; write collection, collection.item or collection.item.scenario", ref)
+	}
 	collName, rest, _ := strings.Cut(ref, ".")
 	itemName, scenName, _ := strings.Cut(rest, ".")
 	if !parser.IsIdentName(collName) {

@@ -160,6 +160,22 @@ func TestAScenarioThatIsNotThere(t *testing.T) {
 	}
 }
 
+// A dot too many is a typo, not a wider run: read as the whole collection, it
+// would send requests nobody asked for.
+func TestAnItemReferenceWithAnEmptyPartSendsNothing(t *testing.T) {
+	base, seen := docsServer(t)
+	dir := writeTree(t, t.TempDir(), map[string]string{"docs.art": docsColl})
+	for _, ref := range []string{"docs..refused", "docs.", "docs.upload.", "docs.."} {
+		_, _, err := runCLI(t, "run", filepath.Join(dir, "docs.art"), "--item", ref, "--arg", "base="+base, "--arg", "token=t")
+		if err == nil || !strings.Contains(err.Error(), "a name is missing beside a dot") {
+			t.Errorf("%s: err = %v", ref, err)
+		}
+	}
+	if got := seen(); len(got) != 0 {
+		t.Errorf("sent %v", got)
+	}
+}
+
 // Each request in the order written, each followed by its scenarios. Neither
 // a scenario's document_id nor a step id like another request's reaches or
 // replaces that request: upload_refused reads what the plain upload wrote.
