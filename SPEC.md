@@ -1620,7 +1620,8 @@ flow uploads {
   `drop expects` in the step removes the scenario's expects too, and `as`
   prefixes the scenario's outputs with the item's.
 - A line may read the item's inputs, as `multipart "back" = file(path)`
-  would above. It sees the value the call ends up with.
+  would above. It sees the value the call ends up with. A value for an input
+  reads only the inputs declared above that one, as a default does.
 - `var` writes an output of the scenario's own, and replaces the item's output
   of the same name. `drop vars` removes the item's outputs and never the
   scenario's, wherever it is written.

@@ -1,6 +1,9 @@
 package expand
 
 import (
+	"fmt"
+	"slices"
+
 	"artemis/pkg/dsl/ast"
 	"artemis/pkg/dsl/check"
 	"artemis/pkg/dsl/diag"
@@ -104,6 +107,13 @@ func (e *expander) checkItem(c *ast.Collection, it *ast.RequestDecl, scen *ast.I
 	e.bag, e.silent = bag, silent
 	for _, d := range scratch.All() {
 		d.Span.Via = 0
+		if below := slices.IndexFunc(list, func(in input) bool {
+			return d.Code == diag.UnknownIdentifier && d.Message == fmt.Sprintf("unknown name %q", in.Name.Value)
+		}); below >= 0 {
+			d.Hint = list[below].Name.Value + " is an input too, but an input's value reads only the inputs declared above it"
+			e.bag.Add(d)
+			continue
+		}
 		if d.Code == diag.UnknownIdentifier && len(d.Suggestions) == 0 {
 			// Not a near miss: a name the scenario would have to supply,
 			// which a collection only ever takes as an input.

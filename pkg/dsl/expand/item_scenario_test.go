@@ -326,3 +326,21 @@ func TestAScenarioLineKeepsItsPlaceAndItsChain(t *testing.T) {
 		t.Error("no expect in the step")
 	}
 }
+
+// A value reads the inputs above the one it sets, as a default does, and the
+// error says that rather than to add an input that is there.
+func TestAScenarioValueReadsTheInputsAbove(t *testing.T) {
+	coll := func(line string) string {
+		return "collection docs {\n  request get_it {\n    var p = \"x\"\n    var q = \"y\"\n    get \"/${p}/${q}\"\n    scenario s { " + line + " }\n  }\n}\n"
+	}
+	flow := "import \"docs.art\"\n\nscenario \"s\" {\n  step a = docs.get_it.s {}\n}\n"
+	got, diags := run(t, map[string]string{"docs.art": coll("q = p"), "main.art": flow})
+	noDiags(t, diags)
+	has(t, got, `"/${"x"}/${"x"}"`)
+
+	tree, _ := parser.Parse("main.art", flow)
+	_, bag := Expand(tree, MapLoader{"docs.art": coll("p = q")})
+	if all := bag.All(); len(all) != 1 || all[0].Message != `unknown name "q"` || !strings.HasPrefix(all[0].Hint, "q is an input too, but") {
+		t.Errorf("diags = %+v", all)
+	}
+}
