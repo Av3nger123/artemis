@@ -9,7 +9,8 @@ import (
 // checkIDs holds every id in tree, the file as written, to the two rules
 // every collection, item, flow, step and scenario id follows: it is
 // snake_case (id-not-snake-case), and it is the only one of its kind in its
-// scope (duplicate-id). A scope is a collection's items, a flow's steps --
+// scope (duplicate-id). A scope is a collection's items, one item's
+// scenarios, a flow's steps --
 // setup, teardown and every block included, because a step's id names its
 // trace and its report entry wherever it runs -- or a file's scenarios.
 //
@@ -28,6 +29,12 @@ func checkIDs(tree *ast.File, bag *diag.Bag) {
 			for _, it := range v.Items {
 				if r, ok := it.(*ast.RequestDecl); ok {
 					items.add(r.Keyword.Value, r.Name)
+					scens := ids{bag: bag, what: "scenario"}
+					for _, s := range r.Scenarios {
+						if s, ok := s.(*ast.ItemScenario); ok {
+							scens.add("scenario", s.Name)
+						}
+					}
 				}
 			}
 		case *ast.Flow:

@@ -33,6 +33,6 @@ func (e *expander) checkShape(u *unit) {
 	}
 	for _, s := range scenarios {
 		e.bag.Error(s.Name.Span, diag.ScenarioInCollectionFile, "scenario %q is in collection file %s: a collection file holds only its collection", s.Name.Value, base).
-			Hintf("move the scenario to a scenario file, which imports %s", base)
+			Hintf("put it inside the request it varies, or move it to a scenario file, which imports %s", base)
 	}
 }

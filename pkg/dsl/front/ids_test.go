@@ -82,6 +82,21 @@ func TestDuplicateIDScopes(t *testing.T) {
 	}
 }
 
+func TestScenarioIDsAreUniqueInOneRequestOnly(t *testing.T) {
+	req := func(name, scens string) string {
+		return "  request " + name + " {\n    get \"/\"\n" + scens + "  }\n"
+	}
+	src := "collection c {\n" + req("a", "    scenario bad {}\n") + req("b", "    scenario bad {}\n    scenario bad {}\n    scenario noFile {}\n") + "}\n"
+	u := front.CompileWith("c.art", src, expand.MapLoader{})
+	dup, snake := withCode(u, diag.DuplicateID), withCode(u, diag.IDNotSnakeCase)
+	if len(dup) != 1 || dup[0].Span.Line != 9 {
+		t.Errorf("duplicate-id = %v, want one on line 9", dup)
+	}
+	if len(snake) != 1 || snake[0].Span.Line != 10 || !strings.Contains(snake[0].Hint, "no_file") {
+		t.Errorf("id-not-snake-case = %v, want one on line 10", snake)
+	}
+}
+
 func TestQuotedNameIsOldForm(t *testing.T) {
 	files := expand.MapLoader{
 		"c.art": "collection c {\n  request r {\n    get \"/\"\n  }\n}\n",

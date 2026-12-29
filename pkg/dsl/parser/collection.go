@@ -123,7 +123,7 @@ func (p *parser) parseParams() (*ast.Params, bool) {
 }
 
 // parseItemDecl is
-// `( "request" | "command" | "query" ) Ident [ Params ] "{" { VarDecl } Action { StepStmt } "}"`.
+// `( "request" | "command" | "query" ) Ident [ Params ] "{" { VarDecl } Action { StepStmt } { ItemScenario } "}"`.
 //
 // The keyword is the item's type. An item with no parameter list declares its
 // inputs as the var lines above its action; one with a list is the older form
@@ -154,7 +154,7 @@ func (p *parser) parseItemDecl() ast.Decl {
 	if r.Params == nil {
 		head = func(s *ast.StepDecl) { p.parseInputs(r, s) }
 	}
-	step := p.parseStepBodyWith(what, r.Name, head)
+	step := p.parseStepBodyWith(what, r.Name, head, func(*ast.StepDecl) { p.parseItemScenarios(r) })
 	r.LBrace, r.Action, r.Body, r.RBrace = step.LBrace, step.Action, step.Body, step.RBrace
 	p.checkItemAction(r)
 	p.endDecl("a " + what)
@@ -179,6 +179,49 @@ func (p *parser) parseInputs(r *ast.RequestDecl, s *ast.StepDecl) {
 		}
 		r.Inputs = append(r.Inputs, v)
 	}
+}
+
+// parseItemScenarios reads from an item's first scenario to its "}". Only
+// scenarios belong there: a line of the item itself is reported once, and kept
+// as a Bad so the file still prints as it was written.
+func (p *parser) parseItemScenarios(r *ast.RequestDecl) {
+	late := false
+	for !p.at(token.RBrace) && !p.at(token.EOF) {
+		if p.atWord("scenario") {
+			r.Scenarios = append(r.Scenarios, p.parseItemScenario())
+			continue
+		}
+		if !late {
+			late = true
+			p.errorf(p.peek(), diag.UnexpectedToken, "scenarios come last in a %s, and this line is after one", r.Keyword.Value).
+				Hintf("move it above the first scenario")
+		}
+		before := p.i
+		bad := p.recoverTo()
+		if p.i == before {
+			bad.Toks = append(bad.Toks, p.consumeRaw())
+		}
+		r.Scenarios = append(r.Scenarios, bad)
+	}
+}
+
+// parseItemScenario is `"scenario" Ident [ Label ] "{" { UseLine | StepVar } "}"`.
+func (p *parser) parseItemScenario() ast.Decl {
+	s := &ast.ItemScenario{Keyword: p.next()}
+	name, ok := p.expectIdent("a scenario id, like text_file")
+	if !ok {
+		return p.badFrom(s.Keyword)
+	}
+	s.Name = name
+	s.LabelAs, s.Label = p.parseLabel()
+	if !p.at(token.LBrace) {
+		// As a step's call with no block: what follows is the next line's.
+		p.errorf(p.peek(), diag.UnexpectedToken, "expected \"{\" to open the scenario, found %s", describe(p.peek()))
+		return &ast.Bad{Toks: s.Tokens(nil)}
+	}
+	s.LBrace, s.Lines, s.RBrace = p.parseUseLines("scenario")
+	p.endDecl("a scenario")
+	return s
 }
 
 // itemActions is, for each step type, the item keyword that holds it and the
@@ -269,8 +312,9 @@ func (p *parser) parseStepCall(kw, name, labelAs, label token.Token) ast.Decl {
 	return u
 }
 
-// parseItemRef is `ItemRef [ "as" Ident ]` into u: `auth.login`, or a bare
-// `login` for a sibling, then the alias. what describes the reference for the
+// parseItemRef is `ItemRef [ "as" Ident ]` into u: `auth.login`,
+// `docs.upload.text_file` for an item's scenario, or a bare `login` for a
+// sibling, then the alias. what describes the reference for the
 // diagnostic when there is none. It reports false having consumed only what
 // u now holds, and the caller abandons the declaration into a Bad.
 func (p *parser) parseItemRef(u *ast.UseDecl, what string) bool {
@@ -285,6 +329,12 @@ func (p *parser) parseItemRef(u *ast.UseDecl, what string) bool {
 			return false
 		}
 		u.Item = item
+		if p.at(token.Dot) {
+			u.ScenarioDot = p.next()
+			if u.Scenario, ok = p.expectIdent("the scenario after the dot"); !ok {
+				return false
+			}
+		}
 	} else {
 		u.Item = first
 	}
@@ -317,6 +367,8 @@ func (p *parser) parseUseLines(what string) (token.Token, []ast.Stmt, token.Toke
 		switch {
 		case p.atWord("expect"):
 			lines = append(lines, p.parseExpect())
+		case what == "scenario" && p.atWord("var") && !p.peekKindAt(1, token.Assign):
+			lines = append(lines, p.parseCapture())
 		case p.atWord("drop"):
 			lines = append(lines, p.parseDrop())
 		case p.atWord("body") && p.peekKindAt(1, token.Dot):
@@ -340,10 +392,14 @@ func (p *parser) parseUseLines(what string) (token.Token, []ast.Stmt, token.Toke
 	return open, lines, p.next()
 }
 
-// useLinesHint is what a use block, or a step that calls an item, may hold.
+// useLinesHint is what a use block, a step that calls an item, or an item's
+// scenario may hold.
 func useLinesHint(what string) string {
+	if what == "scenario" {
+		return "a scenario holds: name = value, header, query, body, multipart, form, drop expects, drop vars, expect, var"
+	}
 	if what == "step" {
-		return "a step that calls an item holds: name = value, header, query, body, drop expects, drop vars, expect"
+		return "a step that calls an item holds: name = value, header, query, body, multipart, form, drop expects, drop vars, expect"
 	}
 	return "a use block holds: name = value, header, query, body, drop expects, drop captures, expect"
 }

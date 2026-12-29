@@ -215,7 +215,7 @@ func TestAnImportNamesItsCollection(t *testing.T) {
 func TestACollectionFileHoldsOneCollection(t *testing.T) {
 	for name, tc := range map[string]struct{ file, src, code, hint string }{
 		"a second":       {"orders.art", "collection \"orders\" {}\ncollection \"refunds\" {}\n", "second-collection", "move it to a file of its own"},
-		"a scenario too": {"orders.art", "collection \"orders\" {}\n\nscenario \"s\" {}\n", "scenario-in-collection-file", "move the scenario to a scenario file, which imports orders.art"},
+		"a scenario too": {"orders.art", "collection \"orders\" {}\n\nscenario \"s\" {}\n", "scenario-in-collection-file", "put it inside the request it varies, or move it to a scenario file, which imports orders.art"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := MapLoader{tc.file: tc.src, "main.art": "import \"" + tc.file + "\"\n"}

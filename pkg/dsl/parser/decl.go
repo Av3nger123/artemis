@@ -359,13 +359,14 @@ func (p *parser) parseStep() ast.Decl {
 // missing-action diagnostic points at. It returns nil, having consumed
 // nothing, when there is no "{".
 func (p *parser) parseStepBody(what string, name token.Token) *ast.StepDecl {
-	return p.parseStepBodyWith(what, name, nil)
+	return p.parseStepBodyWith(what, name, nil, nil)
 }
 
 // parseStepBodyWith is parseStepBody with head, when it is not nil, reading
 // what an item writes between its "{" and its action -- its input vars --
-// before the step's own loop starts.
-func (p *parser) parseStepBodyWith(what string, name token.Token, head func(*ast.StepDecl)) *ast.StepDecl {
+// before the step's own loop starts. A head also makes it an item, whose lines
+// end at its first scenario: tail reads from there to the "}".
+func (p *parser) parseStepBodyWith(what string, name token.Token, head, tail func(*ast.StepDecl)) *ast.StepDecl {
 	s := &ast.StepDecl{}
 	open, ok := p.expect(token.LBrace, "\"{\" to open the "+what)
 	if !ok {
@@ -381,6 +382,11 @@ func (p *parser) parseStepBodyWith(what string, name token.Token, head func(*ast
 
 	for !p.at(token.RBrace) && !p.at(token.EOF) {
 		before := p.i
+
+		if tail != nil && p.atWord("scenario") {
+			tail(s)
+			break
+		}
 
 		if action, isAction := p.tryParseAction(); isAction {
 			switch {

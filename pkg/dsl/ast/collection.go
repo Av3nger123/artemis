@@ -93,7 +93,11 @@ type RequestDecl struct {
 	Inputs  []*VarDecl // the var lines above the action: the item's inputs
 	Action  Action
 	Body    []Stmt
-	RBrace  token.Token
+
+	// Scenarios are the item's named variations, written after its own lines:
+	// *ItemScenario, or *Bad for a line that did not parse or came too late.
+	Scenarios []Decl
+	RBrace    token.Token
 }
 
 func (r *RequestDecl) Tokens(dst []token.Token) []token.Token {
@@ -108,6 +112,9 @@ func (r *RequestDecl) Tokens(dst []token.Token) []token.Token {
 	}
 	for _, it := range r.items() {
 		dst = appendNode(dst, it)
+	}
+	for _, s := range r.Scenarios {
+		dst = appendNode(dst, s)
 	}
 	return appendTok(dst, r.RBrace)
 }
@@ -132,6 +139,33 @@ func (r *RequestDecl) Type() string {
 func (r *RequestDecl) Span() token.Span { return spanOf(r) }
 func (r *RequestDecl) decl()            {}
 
+// ItemScenario is `scenario text_file as "Upload a text file" { ... }` in a
+// collection's item: a variation of it, written as the lines a step that calls
+// the item may hold, and `var` lines for outputs of its own.
+type ItemScenario struct {
+	Keyword token.Token // scenario
+	Name    token.Token
+	LabelAs token.Token // "as" before the label; zero when absent
+	Label   token.Token // the String after as; zero when absent
+	LBrace  token.Token
+	Lines   []Stmt // *Field, *BodySet, *Drop, *Expect, *Capture, *Bad
+	RBrace  token.Token
+}
+
+func (s *ItemScenario) Tokens(dst []token.Token) []token.Token {
+	dst = appendTok(dst, s.Keyword)
+	dst = appendTok(dst, s.Name)
+	dst = appendTok(dst, s.LabelAs)
+	dst = appendTok(dst, s.Label)
+	dst = appendTok(dst, s.LBrace)
+	for _, l := range s.Lines {
+		dst = appendNode(dst, l)
+	}
+	return appendTok(dst, s.RBrace)
+}
+func (s *ItemScenario) Span() token.Span { return spanOf(s) }
+func (s *ItemScenario) decl()            {}
+
 // UseDecl is `use auth.login as admin { user = "alice" ... }`. It is legal in
 // a scenario body, and pkg/dsl/expand replaces it with the step it names
 // before the checker sees the file.
@@ -148,11 +182,15 @@ type UseDecl struct {
 	Collection token.Token // zero for a bare sibling ref
 	Dot        token.Token // zero for a bare sibling ref
 	Item       token.Token
-	As         token.Token // zero when absent
-	Alias      token.Token // zero when absent
-	LBrace     token.Token // zero when there is no block
-	Lines      []Stmt      // *Field, *BodySet, *Drop, *Expect, *Bad
-	RBrace     token.Token
+	// ScenarioDot and Scenario are the `.text_file` naming one of the item's
+	// scenarios; both zero for the plain item.
+	ScenarioDot token.Token
+	Scenario    token.Token
+	As          token.Token // zero when absent
+	Alias       token.Token // zero when absent
+	LBrace      token.Token // zero when there is no block
+	Lines       []Stmt      // *Field, *BodySet, *Drop, *Expect, *Bad
+	RBrace      token.Token
 }
 
 func (u *UseDecl) Tokens(dst []token.Token) []token.Token {
@@ -165,6 +203,8 @@ func (u *UseDecl) Tokens(dst []token.Token) []token.Token {
 	dst = appendTok(dst, u.Collection)
 	dst = appendTok(dst, u.Dot)
 	dst = appendTok(dst, u.Item)
+	dst = appendTok(dst, u.ScenarioDot)
+	dst = appendTok(dst, u.Scenario)
 	dst = appendTok(dst, u.As)
 	dst = appendTok(dst, u.Alias)
 	dst = appendTok(dst, u.LBrace)
@@ -185,12 +225,17 @@ func (u *UseDecl) StepName() string {
 	return u.Ref()
 }
 
-// Ref is the reference as written: "auth.login", or "create" for a sibling.
+// Ref is the reference as written: "auth.login", "docs.upload.text_file" for
+// an item's scenario, or "create" for a sibling.
 func (u *UseDecl) Ref() string {
-	if u.Collection.Text == "" {
-		return u.Item.Value
+	ref := u.Item.Value
+	if u.Collection.Text != "" {
+		ref = u.Collection.Value + "." + ref
 	}
-	return u.Collection.Value + "." + u.Item.Value
+	if u.Scenario.Text != "" {
+		ref += "." + u.Scenario.Value
+	}
+	return ref
 }
 
 // PathPart is one `.name` of a BodySet path.
