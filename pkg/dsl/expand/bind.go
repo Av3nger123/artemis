@@ -39,50 +39,23 @@ func inputs(r *ast.RequestDecl) []input {
 // default that names an earlier input sees that input's value.
 //
 // An input takes the first of these that has a value: the argument the use
-// passes, the name in the context at the use -- a var of the scenario, or a
+// passes, the one scen sets -- the item's scenario the use names, or nil --
+// the name in the context at the use -- a var of the scenario, or a
 // capture above the use, as sc.has reports -- and the item's own default.
 // With none, it is missing-argument. A private input takes only its default.
 //
 // An argument is the expression written at the use and keeps its own span; a
-// default is copied out of the collection and stamped. A context name is the
+// default, or a scenario's value, is copied out of the collection and stamped,
+// and sees the inputs above it. A context name is the
 // bare identifier, placed where the item reads the input: the checker then
 // judges whether the name is bound at that point, and a diagnostic on it
 // points into the item with the use as its chain.
-func (e *expander) bind(use *ast.UseDecl, item ast.Decl, list []input, sc *scope, stamp func(token.Token) token.Token) (map[string]ast.Expr, bool) {
-	declared := map[string]input{}
-	var names []string
-	for _, in := range list {
-		declared[in.Name.Value] = in
-		if !in.Private {
-			names = append(names, in.Name.Value)
-		}
-	}
-
-	ok := true
-	args := map[string]*ast.Field{}
-	for _, f := range arguments(use) {
-		name := f.Name.Value
-		in, isInput := declared[name]
-		switch {
-		case f.Key != nil || f.Block != nil:
-			e.bag.Error(f.Span(), diag.BadOverride, "an argument is name = value")
-			ok = false
-		case !isInput:
-			r := e.bag.Error(f.Name.Span, diag.UnknownArgument, "%s has no parameter %q", use.Ref(), name)
-			if !r.DidYouMean(name, names) {
-				r.Hintf("%s", takes(itemName(item), names))
-			}
-			ok = false
-		case in.Private:
-			e.bag.Error(f.Name.Span, diag.PrivateInput, "%s is private to %s", name, use.Ref()).
-				Hintf("remove it; a private var takes only its own default")
-			ok = false
-		case args[name] != nil:
-			e.bag.Error(f.Name.Span, diag.DuplicateArgument, "%s is passed twice", name)
-			ok = false
-		default:
-			args[name] = f
-		}
+func (e *expander) bind(use *ast.UseDecl, item ast.Decl, scen *ast.ItemScenario, list []input, sc *scope, stamp func(token.Token) token.Token) (map[string]ast.Expr, bool) {
+	args, ok := e.passed(use.Ref(), item, list, use.Lines)
+	var set map[string]*ast.Field
+	if scen != nil {
+		// Checked with its collection, so there is nothing here to report.
+		set, _ = e.passed(use.Ref(), item, list, scen.Lines)
 	}
 
 	env := map[string]ast.Expr{}
@@ -92,6 +65,8 @@ func (e *expander) bind(use *ast.UseDecl, item ast.Decl, list []input, sc *scope
 		switch {
 		case args[name] != nil:
 			env[name] = args[name].Value
+		case set[name] != nil:
+			env[name] = subst(ast.Clone(set[name].Value, stamp), env)
 		case !in.Private && sc.has(name):
 			// At the input's name in the item, stamped: subst moves it onto
 			// each place the item reads the input.
@@ -110,6 +85,47 @@ func (e *expander) bind(use *ast.UseDecl, item ast.Decl, list []input, sc *scope
 	return env, ok
 }
 
+// passed is the argument lines among lines, by input name. It reports the
+// ones that are no argument of item, which ref names, and false for any.
+func (e *expander) passed(ref string, item ast.Decl, list []input, lines []ast.Stmt) (map[string]*ast.Field, bool) {
+	declared := map[string]input{}
+	var names []string
+	for _, in := range list {
+		declared[in.Name.Value] = in
+		if !in.Private {
+			names = append(names, in.Name.Value)
+		}
+	}
+
+	ok := true
+	args := map[string]*ast.Field{}
+	for _, f := range arguments(lines) {
+		name := f.Name.Value
+		in, isInput := declared[name]
+		switch {
+		case f.Key != nil || f.Block != nil:
+			e.bag.Error(f.Span(), diag.BadOverride, "an argument is name = value")
+			ok = false
+		case !isInput:
+			r := e.bag.Error(f.Name.Span, diag.UnknownArgument, "%s has no parameter %q", ref, name)
+			if !r.DidYouMean(name, names) {
+				r.Hintf("%s", takes(itemName(item), names))
+			}
+			ok = false
+		case in.Private:
+			e.bag.Error(f.Name.Span, diag.PrivateInput, "%s is private to %s", name, ref).
+				Hintf("remove it; a private var takes only its own default")
+			ok = false
+		case args[name] != nil:
+			e.bag.Error(f.Name.Span, diag.DuplicateArgument, "%s is passed twice", name)
+			ok = false
+		default:
+			args[name] = f
+		}
+	}
+	return args, ok
+}
+
 // missingHint is the hint for the inputs a call leaves without a value: only
 // those, since an input the context supplies is not missing, and the two ways
 // to give one a value.
@@ -124,12 +140,12 @@ func missingHint(missing []string) string {
 	return fmt.Sprintf("pass them, %s, or write those vars above this step", strings.Join(lines, ", "))
 }
 
-// arguments is the use block's argument lines: the fields that are not an
-// override word.
-func arguments(use *ast.UseDecl) []*ast.Field {
+// arguments is the argument lines of a use block or a scenario: the fields
+// that are not an override.
+func arguments(lines []ast.Stmt) []*ast.Field {
 	var out []*ast.Field
-	for _, l := range use.Lines {
-		if f, ok := l.(*ast.Field); ok && !token.IsUseLine(f.Name.Value) {
+	for _, l := range lines {
+		if f, ok := l.(*ast.Field); ok && !token.IsOverride(f.Name.Value, f.Key != nil) {
 			out = append(out, f)
 		}
 	}

@@ -4,13 +4,14 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
 func TestListReportsIDsAndLabels(t *testing.T) {
 	root := t.TempDir()
 	for rel, src := range map[string]string{
-		filepath.Join("collections", "admin_v2.art"): "collection admin as \"Admin\" {\n  request legacy_readiness as \"Legacy readiness\" {\n    get \"x\"\n  }\n\n  request plain {\n    get \"y\"\n  }\n}\n",
+		filepath.Join("collections", "admin_v2.art"): "collection admin as \"Admin\" {\n  request legacy_readiness as \"Legacy readiness\" {\n    get \"x\"\n  }\n\n  request plain {\n    get \"y\"\n\n    scenario refused as \"Refused\" {}\n    scenario bare {}\n  }\n}\n",
 		filepath.Join("flows", "checkout.art"):       "flow checkout as \"Checkout\" {\n}\n",
 		filepath.Join("scenarios", "checkout.art"):   "flow \"../flows/checkout.art\"\n\nscenario with_coupon as \"With a coupon\" {}\n\nscenario plain {}\n",
 	} {
@@ -25,8 +26,9 @@ func TestListReportsIDsAndLabels(t *testing.T) {
 	doc := structured(t, call(t, connect(t, root), "artemis_list", nil))
 	raw, _ := json.Marshal(doc)
 	var got struct {
-		Collections      map[string][]string          `json:"collections"`
-		CollectionLabels map[string]map[string]string `json:"collection_labels"`
+		Collections      map[string][]string            `json:"collections"`
+		CollectionLabels map[string]map[string]string   `json:"collection_labels"`
+		Scenarios        map[string]map[string][]string `json:"collection_scenarios"`
 		ScenarioFiles    map[string]struct {
 			Flow           string            `json:"flow"`
 			FlowLabel      string            `json:"flow_label"`
@@ -41,8 +43,11 @@ func TestListReportsIDsAndLabels(t *testing.T) {
 	if items := got.Collections[coll]; len(items) != 2 || items[0] != "admin.legacy_readiness" || items[1] != "admin.plain" {
 		t.Errorf("items = %q, want the collection's id as the prefix", items)
 	}
-	if l := got.CollectionLabels[coll]; len(l) != 1 || l["admin.legacy_readiness"] != "Legacy readiness" {
+	if l := got.CollectionLabels[coll]; len(l) != 2 || l["admin.legacy_readiness"] != "Legacy readiness" || l["admin.plain.refused"] != "Refused" {
 		t.Errorf("collection_labels = %v", got.CollectionLabels)
+	}
+	if s := got.Scenarios[coll]; len(s) != 1 || !slices.Equal(s["admin.plain"], []string{"refused", "bare"}) {
+		t.Errorf("collection_scenarios = %v", got.Scenarios)
 	}
 	sf := got.ScenarioFiles[filepath.Join("scenarios", "checkout.art")]
 	if sf.Flow != "checkout" || sf.FlowLabel != "Checkout" || len(sf.Scenarios) != 2 || sf.Scenarios[0] != "with_coupon" ||

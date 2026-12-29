@@ -104,7 +104,7 @@ func Choices() ChoicePoints {
 			"builtin":            words("The functions callable in an expression. Which are in scope depends on the step type; see stepType.", builtin.Names()),
 			"configSubject":      words("The subjects of a config declaration.", token.ConfigBlocks),
 			"collectionItem":     words("What a collection body holds, one keyword per item type: request (an api action), command (run) and query (db).", token.CollectionItems),
-			"useLine":            words("The words that open an override line in a use block. Any other identifier opening a line there is an argument.", token.UseLines),
+			"useLine":            words("The words that open an override line in a use block or an item's scenario. form and multipart open one too when a string follows, as in multipart \"file\" = ...; any other identifier opening a line there is an argument.", token.UseLines),
 			"dropTarget":         words("What a drop line in a use block removes from the template: drop expects its expects, drop captures or drop vars its outputs.", token.DropTargets),
 			"requestField":       fields("The fields of an api step's action block.", "request"),
 			"runField":           fields("The fields of a run block.", "run"),

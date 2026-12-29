@@ -96,7 +96,9 @@ var (
 
 	// UseLines are the words that open an override line in a use block. Any
 	// other identifier opening a line there is an argument, which is why a
-	// parameter may not be named one of these.
+	// parameter may not be named one of these. A form or multipart line is an
+	// override too, but only with its key, so IsOverride knows them and an
+	// input may still have either name.
 	UseLines = []string{"header", "query", "body", "drop", "expect"}
 
 	// DropTargets are what a use's `drop` line can remove from the template:
@@ -186,6 +188,13 @@ func IsWordOperator(word string) bool { return wordOperators[word] }
 
 // IsUseLine reports whether word opens an override line in a use block.
 func IsUseLine(word string) bool { return useLines[word] }
+
+// IsOverride reports whether a use block's line that opens with word is an
+// override and not an argument. keyed is whether a key follows the word:
+// `multipart "file" = v` is a part of the request, `multipart = v` an input.
+func IsOverride(word string, keyed bool) bool {
+	return useLines[word] || keyed && (word == "form" || word == "multipart")
+}
 
 // IsDropTarget reports whether word may follow `drop` in a use block.
 func IsDropTarget(word string) bool { return dropTargets[word] }

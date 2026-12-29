@@ -9,6 +9,16 @@ collection collections as "orders" {
   request pay(id) {
     post "y/${id}"
     expect status == 200
+
+    # refused without the money
+    scenario broke as "No money" {
+      id = "none"
+      drop expects
+      expect status == 402 # payment required
+      var why = body.reason
+    }
+
+    scenario other { id = "b" }
   }
 }
 
@@ -20,5 +30,6 @@ scenario rush {
     drop captures
     expect status == 202
   }
+  use orders.pay.broke
   use orders.pay { id = rush_id, header "X" = "1" }
 }

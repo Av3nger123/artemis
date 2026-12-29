@@ -28,7 +28,9 @@ func addList(s *mcp.Server, srv *server) {
 			"as workspace-relative paths, and under `collections` the " +
 			"`name.item` refs each collection file's requests are used by: name is the collection's id, which " +
 			"`import \"<file>\"` gives it, and under `collection_labels` the label of each item that has " +
-			"one, by its ref. Under `scenario_files`, each scenario file -- one whose " +
+			"one, by its ref. Under `collection_scenarios`, by the ref of each item that has scenarios inside it, their " +
+			"ids: `name.item.scenario` is the ref a step or `--item` uses one by, and the key of its label in " +
+			"`collection_labels`. Under `scenario_files`, each scenario file -- one whose " +
 			"first line is `flow \"<path>\"` -- with the flow file its header names (workspace-relative), " +
 			"the flow's id and `flow_label`, the ids of its scenarios, and under `scenario_labels` the " +
 			"label of each that has one. Show a label where there is one, and the id otherwise. Call this first to find out what " +
@@ -54,6 +56,7 @@ func (srv *server) listTool(ctx context.Context, req *mcp.CallToolRequest, in li
 	files := []string{}
 	collections := map[string][]string{}
 	collectionLabels := map[string]map[string]string{}
+	collectionScenarios := map[string]map[string][]string{}
 	scenarioFiles := map[string]scenarioFile{}
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -78,8 +81,11 @@ func (srv *server) listTool(ctx context.Context, req *mcp.CallToolRequest, in li
 			return relErr
 		}
 		files = append(files, rel)
-		if items, labels := srv.collectionItems(rel); len(items) > 0 {
+		if items, labels, scenarios := srv.collectionItems(rel); len(items) > 0 {
 			collections[rel] = items
+			if len(scenarios) > 0 {
+				collectionScenarios[rel] = scenarios
+			}
 			if len(labels) > 0 {
 				collectionLabels[rel] = labels
 			}
@@ -100,6 +106,9 @@ func (srv *server) listTool(ctx context.Context, req *mcp.CallToolRequest, in li
 	if len(collectionLabels) > 0 {
 		out["collection_labels"] = collectionLabels
 	}
+	if len(collectionScenarios) > 0 {
+		out["collection_scenarios"] = collectionScenarios
+	}
 	if len(scenarioFiles) > 0 {
 		out["scenario_files"] = scenarioFiles
 	}
@@ -112,26 +121,29 @@ func (srv *server) listTool(ctx context.Context, req *mcp.CallToolRequest, in li
 
 // collectionItems is every `name.item` the file at abs declares, in source
 // order, and the label of each that has one, by the same key: name is the
-// collection's id, which is what importing the file with no as gives it. An
+// collection's id, which is what importing the file with no as gives it. The
+// last map is the ids of the scenarios inside each item that has any, by the
+// item's ref; a scenario's label is keyed `name.item.scenario`. An
 // old collection, titled in quotes, is named by its file, or by what an `as`
 // should be when the file's name cannot be one. The file is parsed and not expanded: what a file declares is
 // read off what it says, and a file that does not compile still lists what
 // did parse. A file that cannot be read lists nothing; artemis_validate is
 // where its problems are reported.
-func (srv *server) collectionItems(rel string) ([]string, map[string]string) {
+func (srv *server) collectionItems(rel string) ([]string, map[string]string, map[string][]string) {
 	// Through resolveArt, not the walked path: a symlink to a file outside the
 	// workspace is listed as a file but never read.
 	abs, err := srv.ws.resolveArt(rel)
 	if err != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	b, err := os.ReadFile(abs) //nolint:gosec // resolveArt kept it inside the workspace
 	if err != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	tree, _ := parser.Parse(rel, string(b))
 	var out []string
 	labels := map[string]string{}
+	scenarios := map[string][]string{}
 	for _, d := range tree.Scenarios {
 		c, ok := d.(*ast.Collection)
 		if !ok {
@@ -151,10 +163,18 @@ func (srv *server) collectionItems(rel string) ([]string, map[string]string) {
 				if r.Label.Text != "" {
 					labels[ref] = r.Label.Value
 				}
+				for _, sd := range r.Scenarios {
+					if sc, ok := sd.(*ast.ItemScenario); ok {
+						scenarios[ref] = append(scenarios[ref], sc.Name.Text)
+						if sc.Label.Text != "" {
+							labels[ref+"."+sc.Name.Text] = sc.Label.Value
+						}
+					}
+				}
 			}
 		}
 	}
-	return out, labels
+	return out, labels, scenarios
 }
 
 // scenarioFile is what the list says about a scenario file: the flow its

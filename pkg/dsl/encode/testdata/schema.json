@@ -69,6 +69,16 @@
     "itemInput": [
       "var"
     ],
+    "itemScenario": [
+      "itemScenario"
+    ],
+    "scenarioLine": [
+      "field",
+      "bodySet",
+      "drop",
+      "expect",
+      "capture"
+    ],
     "param": [
       "param"
     ],
@@ -1057,6 +1067,45 @@
           "optional": true
         },
         {
+          "name": "scenarios",
+          "type": "node[]",
+          "accepts": "itemScenario",
+          "optional": true,
+          "doc": "the item's named variations, which a step calls as `collection.item.scenario`"
+        },
+        {
+          "name": "span",
+          "type": "span"
+        },
+        {
+          "name": "comments",
+          "type": "comments",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "kind": "itemScenario",
+      "doc": "`scenario text_file { path = \"note.txt\" ... }` in a collection item: the lines a step that calls the item may hold, and `var` lines for outputs of its own",
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "doc": "the identifier a step names it by, after the item"
+        },
+        {
+          "name": "label",
+          "type": "name",
+          "optional": true,
+          "doc": "the as \"...\" label: what reports and a UI show in place of the id; absent when the node has none"
+        },
+        {
+          "name": "lines",
+          "type": "node[]",
+          "accepts": "scenarioLine",
+          "optional": true
+        },
+        {
           "name": "span",
           "type": "span"
         },
@@ -1093,6 +1142,12 @@
           "name": "item",
           "type": "string",
           "doc": "the request used"
+        },
+        {
+          "name": "scenario",
+          "type": "string",
+          "optional": true,
+          "doc": "the item's scenario after a second dot; absent for the plain item"
         },
         {
           "name": "alias",

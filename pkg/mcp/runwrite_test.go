@@ -272,10 +272,12 @@ func TestWriteThenRun(t *testing.T) {
 	root := t.TempDir()
 	cs := connectWithBinary(t, root, bin)
 
-	for path, src := range map[string]string{
-		"smoke.flow.art": passingFlow,
-		"smoke.art":      scenarioOf("smoke.flow.art", "smoke"),
+	// The flow first: a scenario file whose flow is not there is not ok.
+	for _, f := range [][2]string{
+		{"smoke.flow.art", passingFlow},
+		{"smoke.art", scenarioOf("smoke.flow.art", "smoke")},
 	} {
+		path, src := f[0], f[1]
 		wrote := structured(t, call(t, cs, "artemis_write", map[string]any{"path": path, "source": src}))
 		if wrote["ok"] != true {
 			t.Fatalf("write %s failed: %v", path, wrote)

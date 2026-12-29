@@ -1412,6 +1412,7 @@ points there.
 | `var <ident> = <expr>` above the action | An input with a default. The default may name an earlier input, as a flow's var may name an earlier var |
 | `private var <ident> = <expr>` above the action | An input no step can pass: it takes only its own default |
 | the action, then `expect`, `var`, `retry` and `timeout` | Exactly the body of a step. A `var` after the action is an **output**: a [step var](#step-vars) the item writes |
+| `scenario <id> [as "<label>"] { ... }`, last | A named variation of the item: see [Request scenarios](#request-scenarios) |
 
 The keyword is the item's type, and its action has to be one that type holds:
 `run` in a `request` is `item-action-mismatch`, whose hint names the keyword
@@ -1424,7 +1425,7 @@ error, wherever the file is read from:
 | Error | Code | Hint |
 | --- | --- | --- |
 | a second `collection` in the file | `second-collection` | move it to a file of its own |
-| a `scenario` in the file | `scenario-in-collection-file` | move the scenario to a scenario file |
+| a `scenario` outside an item | `scenario-in-collection-file` | put it inside the request it varies, or move it to a scenario file |
 
 A collection has no var of its own. Anything its items share is an input with
 a default, so every name an item reads is in its own body.
@@ -1489,7 +1490,7 @@ step rush_order as "rush order" = orders.create as rush {
 
 | | |
 | --- | --- |
-| Form | `step <id> [as "<label>"] = <collection>.<item> [as <ident>] { <line> ... }` |
+| Form | `step <id> [as "<label>"] = <collection>.<item>[.<scenario>] [as <ident>] { <line> ... }` |
 | Where | In a flow, wherever a `step` may be: setup, teardown and blocks included |
 | Effect | Replaced, in place, by the item's step, with the call's id. It runs where it is written |
 
@@ -1505,11 +1506,13 @@ braces are required too, and may be empty: `step pay = orders.pay {}`.
 Each input of the item takes its value from the first of these that has one:
 
 1. **The value the step passes**: `step log_in as "log in" = auth.login { user = "bob" }`.
-2. **The name in the flow's [context](#what-is-in-scope)** at that point: a
+2. **The value the [request scenario](#request-scenarios) sets**, when the step
+   names one.
+3. **The name in the flow's [context](#what-is-in-scope)** at that point: a
    flow var, or a var an earlier step wrote. In `rush` above, `orders.create`
    reads `url` from the flow and `token` from what `log in` wrote, and neither
    is passed.
-3. **The item's own default**.
+4. **The item's own default**.
 
 With none of them, it is `missing-argument` at the step, naming the input. A
 private input takes only its own default, and passing it is `private-input`.
@@ -1525,7 +1528,8 @@ them by name: `token` after `auth.login`. Its inputs' names do not.
 ### Lines of an item call
 
 A line is read by its first word. A line that opens with `header`, `query`,
-`body`, `drop` or `expect` is an override; any other line passes an input.
+`body`, `drop` or `expect` is an override, and so is one that opens with `form`
+or `multipart` and a string; any other line passes an input.
 Lines apply in the order they are written, and a block may put several on one
 line, separated by commas.
 
@@ -1534,6 +1538,7 @@ line, separated by commas.
 | `<input> = <expr>` | any | Passes an input. An unknown input is `unknown-argument`, with a did-you-mean; one passed twice is `duplicate-argument` |
 | `header "<name>" = <expr>` | api step | Replaces the header of that name, compared case-insensitively, or adds one |
 | `query "<name>" = <expr>` | api step | Replaces the same key, or appends one |
+| `form "<name>" = <expr>`, `multipart "<name>" = <expr>` | api step | The lines for one name together replace every part of that name, or add it when there is none |
 | `body = <expr>` | api step | Replaces the whole body |
 | `body.<path> = <expr>` | api step whose body is an object literal | Sets or adds that field. An item body that is not an object literal is a compile error: override it whole with `body = ...` |
 | `drop expects` | any step | Removes every `expect` the item wrote. It must come before the call's own `expect` lines (`drop-after-expect`) |
@@ -1551,6 +1556,90 @@ A negative test drops both. `auth.login` writes a token, and a 401 has none: a
 step var the response cannot supply is an [errored assertion](#step-vars), so
 `a wrong password` above writes `drop vars` beside `drop expects`.
 
+### Request scenarios
+
+An endpoint is one item, and its variations are **request scenarios** inside
+it: a file the API refuses, another body, a missing field. Each is a set of
+changes to the item, with a name:
+
+```art
+# collections/documents.art
+collection documents as "Documents" {
+
+  request upload as "Upload a document" {
+    var url = env("API_URL")
+    var token
+    var path = "../fixtures/w2.pdf"
+
+    post "${url}/documents" {
+      header "Authorization" = "Bearer ${token}"
+      multipart "file" = file(path)
+    }
+    expect status == 200
+    var document_id = body.document_id
+
+    scenario photo as "Upload a photo" { path = "../fixtures/w2.png" }
+
+    scenario text_file as "Upload a text file" {
+      path = "../fixtures/note.txt"
+      drop expects
+      drop vars
+      expect status == 415
+      var refused_because = body.code
+    }
+  }
+}
+```
+
+```art
+# flows/uploads.art
+import "../collections/auth.art"
+import "../collections/documents.art"
+
+flow uploads {
+  private var url = env("API_URL")
+
+  step log_in as "log in" = auth.login { password = env("PW") }
+
+  step upload = documents.upload {}
+
+  step refuse = documents.upload.text_file {}
+}
+```
+
+| | |
+| --- | --- |
+| Form | `scenario <id> [as "<label>"] { <line> ... }`, any number of them |
+| Where | In a `request`, `command` or `query`, after every other line of it |
+| Lines | The [lines of an item call](#lines-of-an-item-call), and `var <ident> = <expr>` |
+| Called as | `<collection>.<item>.<scenario>`, in a step and with [`--item`](#running-one-item) |
+
+- `<collection>.<item>` is the plain item. A scenario changes only the calls
+  that name it, and an empty one is the plain item under another name.
+- The item applies first, then the scenario's lines, then the step's own. So
+  `drop expects` in the step removes the scenario's expects too, and `as`
+  prefixes the scenario's outputs with the item's.
+- A line may read the item's inputs, as `multipart "back" = file(path)`
+  would above. It sees the value the call ends up with. A value for an input
+  reads only the inputs declared above that one, as a default does.
+- `var` writes an output of the scenario's own, and replaces the item's output
+  of the same name. `drop vars` removes the item's outputs and never the
+  scenario's, wherever it is written.
+- An id is snake_case and unique in its item; two items may each have a
+  `text_file`. A step that names a scenario the item does not have is
+  `unknown-item`, with a did-you-mean or the list of those it has.
+- The step's label is its own, else the scenario's, else the item's, else the
+  step's id.
+- A line of the item written after a scenario is a compile error: scenarios
+  come last.
+
+It is not a [scenario file's](#scenario-files) `scenario`, which is one run of
+a flow and holds only data. A request scenario has no tags, and `skip` is not
+a value in it.
+
+An Artemis from before request scenarios reports a syntax error at the first
+one in a file, so upgrade every machine that runs the file before using one.
+
 ### `as`
 
 `as <ident>` prefixes every output of one call with `<ident>_`.
@@ -1567,6 +1656,9 @@ Every collection is checked on its own, once, before any call of it expands.
 An error in it is reported once, against the collection file, and not again per
 call. A collection with an error is never expanded: its calls report nothing
 more.
+
+Each [request scenario](#request-scenarios) is checked with it, whether or not
+a flow calls it, once the item itself has no error.
 
 An item may read **only** its inputs and its own step's observation. Any other
 name -- one a flow would have to supply -- is a compile error, in the
@@ -1619,8 +1711,9 @@ artemis run collections/orders.art --item orders      # every item, in the order
 
 | Flag | |
 | --- | --- |
-| `--item <name>.<item>` | Run that item |
-| `--item <name>` | Run every item of the collection in order, the outputs of one in the context of the next, as in a flow. Each item is passed the values it has an input for |
+| `--item <name>.<item>` | Run that item, without its scenarios |
+| `--item <name>.<item>.<scenario>` | Run that item as the [request scenario](#request-scenarios) varies it |
+| `--item <name>` | Run every item of the collection in order, each followed by its scenarios. The outputs of an item are in the context of the next, as in a flow; a scenario's are not. Each is passed the values it has an input for |
 | `--arg name=value` | An input. The value is a string and is sent as written: `${` in it is not an interpolation. Repeatable |
 | `--args <file>` | Inputs from a JSON object, so a password stays off the command line. Values keep their JSON type. `--arg` wins over it |
 | `--captures <file>` | Every value the item's outputs got, as `{"values": {...}, "secret": [...]}`, mode 0600 |
@@ -1631,6 +1724,13 @@ beside the collection file, so every line of the collection keeps its number
 and nothing is written to disk; it is reported under the collection file's
 path, named for the item (`auth.login`). A missing or unknown input is the
 checker's error and stops the run before anything is sent.
+
+In a run of a whole collection each item stands alone. One with a required
+input that nothing supplies -- no `--arg`, no scenario, no earlier item -- is
+an error of that step, `needs token`: nothing is sent for it, the others still
+run, and the run fails. There, a value a scenario sets wins over `--arg`, so
+that `--arg path=w2.pdf` cannot turn "a text file is refused" into another
+upload. Sent by name, a scenario takes `--arg` over its own value.
 
 ### `artemis expand`
 
@@ -2363,7 +2463,8 @@ Label         = "as" String ;
 
 CollectionFile = "collection" Ident [ Label ] "{" { ItemDecl } "}" ;
 ItemDecl      = ( "request" | "command" | "query" ) Ident [ Label ]
-                "{" { VarDecl } Action { StepStmt } "}" ;
+                "{" { VarDecl } Action { StepStmt } { ItemScenario } "}" ;
+ItemScenario  = "scenario" Ident [ Label ] "{" { CallLine | "var" Ident "=" Expr } "}" ;
 
 FlowFile      = { Import } FlowDecl ;
 FlowDecl      = "flow" Ident [ Label ] "{" { ConfigDecl | VarDecl | StepDecl | ItemCall | PhaseDecl | Block } "}" ;
@@ -2376,7 +2477,7 @@ Block         = "parallel" BlockBody
 RepeatOption  = ( "every" | "within" | "max" ) Expr ;
 BlockBody     = "{" { StepDecl | ItemCall | Block } "}" ;
 ItemCall      = "step" Ident [ Label ] "=" ItemRef [ "as" Ident ] "{" { CallLine } "}" ;
-ItemRef       = Ident "." Ident ;
+ItemRef       = Ident "." Ident [ "." Ident ] ;
 CallLine      = Ident "=" Expr
               | ReqField
               | "body" "." Ident { "." Ident } "=" Expr

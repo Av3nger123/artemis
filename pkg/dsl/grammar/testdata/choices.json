@@ -1226,7 +1226,7 @@
       ]
     },
     "useLine": {
-      "doc": "The words that open an override line in a use block. Any other identifier opening a line there is an argument.",
+      "doc": "The words that open an override line in a use block or an item's scenario. form and multipart open one too when a string follows, as in multipart \"file\" = ...; any other identifier opening a line there is an argument.",
       "values": [
         {
           "value": "header"

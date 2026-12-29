@@ -1,0 +1,52 @@
+# The six requests of documents_before.art as one request and its scenarios.
+collection documents as "Documents" {
+  request upload as "Upload one document" {
+    var api_url = env("API_URL")
+    var token
+    var path = "../fixtures/photo.png"
+    var folder_id = ""
+    var folder_name = ""
+
+    post "${api_url}/documents" {
+      header "Authorization" = "Bearer ${token}"
+      multipart "file" = file(path)
+    }
+    timeout = "180s"
+    expect status == 200
+    expect body.document_id exists
+    var document_id = body.document_id
+
+    scenario report as "Upload a report" { path = "../fixtures/report.pdf" }
+
+    # the folder travels with the report
+    scenario filed_report as "Upload a report to a folder" {
+      path = "../fixtures/report.pdf"
+      multipart "details" = to_json({"folder_id": folder_id, "folder_name": folder_name})
+    }
+
+    scenario text_file as "Upload a text file" {
+      path = "../fixtures/note.txt"
+      drop expects
+      drop vars
+      expect status == 415
+      expect body.code == "wrong_type"
+    }
+
+    scenario report_as_card as "Upload a report as a card" {
+      path = "../fixtures/report.pdf"
+      multipart "details" = to_json({"kind": "card"})
+      drop expects
+      drop vars
+      expect status == 415
+      expect body.code == "wrong_type"
+    }
+
+    scenario back_alone as "Upload the back of a card alone" {
+      multipart "back" = file(path)
+      drop expects
+      drop vars
+      expect status == 400
+      expect body.code == "front_missing"
+    }
+  }
+}

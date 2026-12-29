@@ -98,6 +98,9 @@ func (c *canon) decl(d ast.Decl) {
 		c.collection(v)
 	case *ast.RequestDecl:
 		c.requestDecl(v)
+	case *ast.ItemScenario:
+		c.useLines(toks(v.Keyword, v.Name, v.LabelAs, v.Label, v.LBrace),
+			join(" ", v.Keyword.Text, v.Name.Text, v.LabelAs.Text, v.Label.Text), v.LBrace, v.Lines, v.RBrace)
 	case *ast.UseDecl:
 		c.useDecl(v)
 	case *ast.Flow:

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -33,6 +34,8 @@ const (
 
 // itemRun is a run of one collection item, or of every item of one collection.
 //
+// Either may be a scenario of an item, or every one of them (itemFlow).
+//
 // It is a flow, `flow item { step <item> as "<ref>" = coll.item { <args> } }`,
 // and a scenario file that runs it, `scenario <coll>_<item> as "<ref>" { }`,
 // each in a file of its
@@ -48,6 +51,10 @@ type itemRun struct {
 	src      string
 	flowName string // the in-memory flow file's name, beside it
 	flowSrc  string
+
+	// missing is, by step id, the inputs a run of a whole collection found no
+	// value for. Its step fails and the others run.
+	missing map[string][]string
 }
 
 // loader reads the flow file from memory and every other file from disk.
@@ -121,7 +128,7 @@ func itemFromFlags(cmd *cobra.Command, path string) (*itemRun, *captureSink, err
 		return nil, nil, err
 	}
 	tree, _ := parser.Parse(path, string(src))
-	flow, err := itemFlow(tree, ref, args)
+	flow, missing, err := itemFlow(tree, ref, args)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -134,6 +141,7 @@ func itemFromFlags(cmd *cobra.Command, path string) (*itemRun, *captureSink, err
 		src:      "flow " + encode.QuoteString(stem+".item.flow.art") + "\n\nscenario " + token.SnakeFrom(ref) + " as " + encode.QuoteString(ref) + " { }\n",
 		flowName: filepath.Join(filepath.Dir(path), stem+".item.flow.art"),
 		flowSrc:  "import " + encode.QuoteString(base) + " as " + collName + "\n\n" + flow,
+		missing:  missing,
 	}
 	var sink *captureSink
 	if capturesPath != "" {
@@ -142,21 +150,36 @@ func itemFromFlags(cmd *cobra.Command, path string) (*itemRun, *captureSink, err
 	return run, sink, nil
 }
 
-// itemFlow is the flow that runs ref: `orders.create` is one step that calls
-// the file's item create, `orders` a step for each of its items in the order
-// they are written, the vars each writes passing down as they do in any flow.
-// orders is only the name the flow imports the file as -- any name a step can
+// noValue is the var of a collection run's flow that stands in for an input
+// nothing gave a value to, so that the flow still compiles. No step reads it:
+// one that would is failed first (lower.Step.Missing).
+const noValue = "artemis_no_value"
+
+// itemFlow is the flow that runs ref: `docs.upload` is one step that calls the
+// file's item upload, `docs.upload.text_file` one that calls that scenario of
+// it, and `docs` a step for each item in the order they are written, each
+// followed by one for each of its scenarios. The vars an item writes pass down
+// as they do in any flow; a scenario's are renamed, by the step's own id, so
+// that a variation never replaces a value the items below read.
+// docs is only the name the flow imports the file as -- any name a step can
 // call an item by -- and the steps, their vars and the report are named by
 // it.
 //
 // Each step is passed the arguments its item has an input for. For a single
 // item that is all of them, so a name it does not take is the checker's
 // unknown-argument error, with its did-you-mean; a required input left out is
-// the checker's error too. Both stop the run before anything is sent.
-func itemFlow(tree *ast.File, ref string, args map[string]any) (string, error) {
-	collName, itemName, _ := strings.Cut(ref, ".")
+// the checker's error too. Both stop the run before anything is sent. In a
+// run of the collection an item stands alone: a scenario's own value wins over
+// an argument meant for every item, and an input with no value is returned, by
+// step id, for that one step to fail on.
+func itemFlow(tree *ast.File, ref string, args map[string]any) (string, map[string][]string, error) {
+	if strings.Contains(ref, ".") && slices.Contains(strings.Split(ref, "."), "") {
+		return "", nil, fmt.Errorf("--item %s: a name is missing beside a dot; write collection, collection.item or collection.item.scenario", ref)
+	}
+	collName, rest, _ := strings.Cut(ref, ".")
+	itemName, scenName, _ := strings.Cut(rest, ".")
 	if !parser.IsIdentName(collName) {
-		return "", fmt.Errorf("--item %s: before the dot is the name the run imports the file as, a name a use can read, like %s", ref, parser.IdentLike(collName))
+		return "", nil, fmt.Errorf("--item %s: before the dot is the name the run imports the file as, a name a use can read, like %s", ref, parser.IdentLike(collName))
 	}
 	var coll *ast.Collection
 	for _, d := range tree.Scenarios {
@@ -166,37 +189,27 @@ func itemFlow(tree *ast.File, ref string, args map[string]any) (string, error) {
 		}
 	}
 	if coll == nil {
-		return "", fmt.Errorf("the file holds no collection")
+		return "", nil, fmt.Errorf("the file holds no collection")
 	}
 
-	type item struct {
-		name     string
-		params   map[string]bool
-		labelled bool // the item has a label, which its step then reads
-	}
-	var items []item
+	var items []*ast.RequestDecl
 	var itemNames []string
+	used := map[string]bool{} // step ids; an item's own comes before any scenario's
 	for _, d := range coll.Items {
 		x, ok := d.(*ast.RequestDecl)
 		if !ok {
 			continue
 		}
-		name := x.Name.Text
-		itemNames = append(itemNames, name)
-		if itemName != "" && name != itemName {
-			continue
+		itemNames = append(itemNames, x.Name.Text)
+		used[token.SnakeFrom(x.Name.Text)] = true
+		if itemName == "" || x.Name.Text == itemName {
+			items = append(items, x)
 		}
-		taken := map[string]bool{}
-		for _, v := range x.Inputs {
-			if v.Private.Text == "" {
-				taken[v.Name.Text] = true
-			}
-		}
-		items = append(items, item{name: name, params: taken, labelled: x.Label.Text != ""})
 	}
 	if itemName != "" && len(items) == 0 {
-		return "", fmt.Errorf("%s has no item %s (it has: %s)", collName, itemName, listOrNone(itemNames))
+		return "", nil, fmt.Errorf("%s has no item %s (it has: %s)", collName, itemName, listOrNone(itemNames))
 	}
+	whole := itemName == ""
 
 	keys := make([]string, 0, len(args))
 	for k := range args {
@@ -205,25 +218,104 @@ func itemFlow(tree *ast.File, ref string, args map[string]any) (string, error) {
 	sort.Strings(keys)
 
 	var b strings.Builder
-	b.WriteString("flow item {\n")
-	for _, it := range items {
-		// The step's id is the item's; it reads the item's label, or else
-		// the reference the run was asked for.
-		label := " as " + encode.QuoteString(collName+"."+it.name)
-		if it.labelled {
+	missing := map[string][]string{}
+	written := map[string]bool{} // what the plain items above write
+	reads := func(prefix string) bool {
+		return slices.ContainsFunc(items, func(x *ast.RequestDecl) bool {
+			return slices.ContainsFunc(x.Inputs, func(in *ast.VarDecl) bool { return strings.HasPrefix(in.Name.Value, prefix) })
+		})
+	}
+	step := func(x *ast.RequestDecl, scen *ast.ItemScenario) {
+		// The step's id is the item's; it reads its label, or else the
+		// reference the run was asked for.
+		id, call, labelled, as := token.SnakeFrom(x.Name.Text), collName+"."+x.Name.Text, x.Label.Text != "", ""
+		set := map[string]bool{}
+		if scen != nil {
+			id = freeID(token.SnakeFrom(x.Name.Text+"_"+scen.Name.Text), used)
+			call, labelled = call+"."+scen.Name.Text, scen.Label.Text != ""
+			if whole {
+				// Not the id where an input has a name that starts so: the
+				// item with that input would read this scenario's output.
+				prefix := id
+				for reads(prefix + "_") {
+					prefix += "_"
+				}
+				as = " as " + prefix
+			}
+			for _, l := range scen.Lines {
+				if f, ok := l.(*ast.Field); ok && !token.IsOverride(f.Name.Value, f.Key != nil) {
+					set[f.Name.Value] = true
+				}
+			}
+		}
+		label := " as " + encode.QuoteString(call)
+		if labelled {
 			label = ""
 		}
-		fmt.Fprintf(&b, "  step %s%s = %s.%s {\n", token.SnakeFrom(it.name), label, collName, it.name)
-		for _, k := range keys {
-			if itemName == "" && !it.params[k] {
+		fmt.Fprintf(&b, "  step %s%s = %s%s {\n", id, label, call, as)
+		if !whole {
+			for _, k := range keys {
+				fmt.Fprintf(&b, "    %s = %s\n", k, argLiteral(args[k]))
+			}
+			b.WriteString("  }\n")
+			return
+		}
+		for _, in := range x.Inputs {
+			name := in.Name.Value
+			if in.Private.Text != "" || set[name] {
 				continue
 			}
-			fmt.Fprintf(&b, "    %s = %s\n", k, argLiteral(args[k]))
+			if v, ok := args[name]; ok {
+				fmt.Fprintf(&b, "    %s = %s\n", name, argLiteral(v))
+			} else if in.Value == nil && !written[name] {
+				fmt.Fprintf(&b, "    %s = %s\n", name, noValue)
+				missing[id] = append(missing[id], name)
+			}
 		}
 		b.WriteString("  }\n")
 	}
-	b.WriteString("}\n")
-	return b.String(), nil
+	for _, x := range items {
+		if scenName == "" {
+			step(x, nil)
+		}
+		for _, st := range x.Body {
+			if c, ok := st.(*ast.Capture); ok {
+				written[c.Name.Value] = true
+			}
+		}
+		var names []string
+		found := false
+		for _, d := range x.Scenarios {
+			s, ok := d.(*ast.ItemScenario)
+			if !ok {
+				continue
+			}
+			names = append(names, s.Name.Text)
+			if whole || s.Name.Text == scenName {
+				found = true
+				step(x, s)
+			}
+		}
+		if scenName != "" && !found {
+			return "", nil, fmt.Errorf("%s.%s has no scenario %s (it has: %s)", collName, itemName, scenName, listOrNone(names))
+		}
+	}
+	head := "flow item {\n"
+	if len(missing) > 0 {
+		head += "  private var " + noValue + " = null\n"
+	}
+	return head + b.String() + "}\n", missing, nil
+}
+
+// freeID is id, or id with the first number after it that no step has, and
+// takes it.
+func freeID(id string, used map[string]bool) string {
+	free := id
+	for n := 2; used[free]; n++ {
+		free = fmt.Sprintf("%s_%d", id, n)
+	}
+	used[free] = true
+	return free
 }
 
 // argLiteral writes a value as the literal that stands for it, so an argument

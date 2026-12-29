@@ -46,7 +46,8 @@ func (c *canon) params(ps *ast.Params) string {
 
 // requestDecl prints exactly as a step does, with `request name(params)` --
 // or `command name` for an item with no list -- as the head. An item's input
-// vars come first, a paragraph of their own above the action.
+// vars come first, a paragraph of their own above the action, and each of its
+// scenarios is a paragraph below its own lines.
 func (c *canon) requestDecl(r *ast.RequestDecl) {
 	head := r.Keyword.Text + " " + r.Name.Text
 	if r.Params != nil {
@@ -56,7 +57,7 @@ func (c *canon) requestDecl(r *ast.RequestDecl) {
 	lead := append(toks(r.Keyword, r.Name), nodeToks(r.Params)...)
 	lead = append(lead, toks(r.LabelAs, r.Label)...)
 	items := stepItems(&ast.StepDecl{Action: r.Action, Body: r.Body})
-	if len(items) == 0 && len(r.Inputs) == 0 && !hasComment(r) {
+	if len(items) == 0 && len(r.Inputs) == 0 && len(r.Scenarios) == 0 && !hasComment(r) {
 		c.line(append(lead, toks(r.LBrace, r.RBrace)...), join(" ", head, braces(r.LBrace, r.RBrace)))
 		return
 	}
@@ -77,6 +78,10 @@ func (c *canon) requestDecl(r *ast.RequestDecl) {
 			c.stmt(v)
 		}
 	}
+	for _, s := range r.Scenarios {
+		c.w.blank()
+		c.decl(s)
+	}
 	c.w.outd()
 	c.close(r.RBrace)
 }
@@ -85,8 +90,8 @@ func (c *canon) requestDecl(r *ast.RequestDecl) {
 // a block, its lines.
 func (c *canon) useDecl(u *ast.UseDecl) {
 	head := join(" ", u.Step.Text, u.Name.Text, u.LabelAs.Text, u.Label.Text, u.Assign.Text, u.Keyword.Text,
-		u.Collection.Text+u.Dot.Text+u.Item.Text, u.As.Text, u.Alias.Text)
-	lead := toks(u.Step, u.Name, u.LabelAs, u.Label, u.Assign, u.Keyword, u.Collection, u.Dot, u.Item, u.As, u.Alias)
+		u.Collection.Text+u.Dot.Text+u.Item.Text+u.ScenarioDot.Text+u.Scenario.Text, u.As.Text, u.Alias.Text)
+	lead := toks(u.Step, u.Name, u.LabelAs, u.Label, u.Assign, u.Keyword, u.Collection, u.Dot, u.Item, u.ScenarioDot, u.Scenario, u.As, u.Alias)
 	if u.LBrace.Text == "" {
 		c.line(lead, head)
 		return
@@ -94,7 +99,7 @@ func (c *canon) useDecl(u *ast.UseDecl) {
 	c.useLines(append(lead, u.LBrace), head, u.LBrace, u.Lines, u.RBrace)
 }
 
-// useLines renders `head { ... }` for a use block or an in block. A block of
+// useLines renders `head { ... }` for a use block or an item's scenario. A block of
 // only one-line fields -- arguments, `header "X" = v` -- that fits the margin
 // stays inline, as a request block does; anything else breaks one line per
 // entry. lead is the head's tokens, the opening brace included.
@@ -117,7 +122,7 @@ func (c *canon) useLines(lead []token.Token, head string, lb token.Token, lines 
 	c.close(rb)
 }
 
-// inlineUseLines is a use or in block on one line, or false when its shape
+// inlineUseLines is such a block on one line, or false when its shape
 // does not allow that: a comment inside it, or a line that is not a plain
 // field.
 func (c *canon) inlineUseLines(lb token.Token, lines []ast.Stmt, rb token.Token) (string, bool) {

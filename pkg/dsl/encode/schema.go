@@ -111,6 +111,8 @@ var groupSchemas = []groupSchema{
 	{"block", []string{kindBlock}},
 	{"collectionItem", []string{kindRequestDecl}},
 	{"itemInput", []string{kindVar}},
+	{"itemScenario", []string{kindItemScenario}},
+	{"scenarioLine", []string{kindField, kindBodySet, kindDrop, kindExpect, kindCapture}},
 	{"param", []string{kindParam}},
 	{"useLine", []string{kindField, kindBodySet, kindDrop, kindExpect}},
 	{"expression", []string{
@@ -394,6 +396,14 @@ var nodeSchemas = []nodeSchema{
 			Doc: "the var lines above the action: the item's inputs, which a step passes, the flow's context supplies, or a default fills"},
 		child("action", "action"),
 		list("body", "stepStatement"),
+		{Name: "scenarios", Type: "node[]", Accepts: "itemScenario", Optional: true,
+			Doc: "the item's named variations, which a step calls as `collection.item.scenario`"},
+		spanField, commentsField,
+	}},
+	{Kind: kindItemScenario, Doc: "`scenario text_file { path = \"note.txt\" ... }` in a collection item: the lines a step that calls the item may hold, and `var` lines for outputs of its own", Fields: []fieldSchema{
+		word("name", "the identifier a step names it by, after the item"),
+		labelField,
+		list("lines", "scenarioLine"),
 		spanField, commentsField,
 	}},
 	{Kind: kindUse, Doc: "`use auth.login as admin { user = \"alice\" ... }`, or the step form `step \"log in\" = auth.login as admin { ... }`", Fields: []fieldSchema{
@@ -403,6 +413,7 @@ var nodeSchemas = []nodeSchema{
 		{Name: "collection", Type: "string", Optional: true,
 			Doc: "the collection before the dot"},
 		word("item", "the request used"),
+		{Name: "scenario", Type: "string", Optional: true, Doc: "the item's scenario after a second dot; absent for the plain item"},
 		{Name: "alias", Type: "string", Optional: true, Doc: "the name after `as`"},
 		list("lines", "useLine"),
 		spanField, commentsField,

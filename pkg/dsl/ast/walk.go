@@ -164,7 +164,9 @@ func Children(n Node) []Node {
 		for _, in := range n.Inputs {
 			kids = append(kids, in)
 		}
-		return append(kids, n.items()...)
+		return append(append(kids, n.items()...), decls(n.Scenarios)...)
+	case *ItemScenario:
+		return stmts(n.Lines)
 	case *Flow:
 		return decls(n.Body)
 	case *FlowRef:

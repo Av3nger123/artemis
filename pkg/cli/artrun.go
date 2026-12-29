@@ -74,6 +74,11 @@ func (rt *runtimeEnv) load(file string, diagOut io.Writer) (compiled, error) {
 	if err != nil {
 		return compiled{}, err
 	}
+	for _, sc := range scenarios {
+		for _, st := range sc.Steps {
+			st.Missing = rt.item.missing[st.ID]
+		}
+	}
 	return compiled{file: file, scenarios: scenarios, needs: needs}, nil
 }
 

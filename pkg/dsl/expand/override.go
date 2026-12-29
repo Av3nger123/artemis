@@ -1,6 +1,7 @@
 package expand
 
 import (
+	"slices"
 	"strings"
 
 	"artemis/pkg/dsl/ast"
@@ -20,7 +21,7 @@ func (e *expander) override(via int, s *ast.StepDecl, lines []ast.Stmt) {
 	for _, l := range lines {
 		switch v := l.(type) {
 		case *ast.Field:
-			if token.IsUseLine(v.Name.Value) {
+			if token.IsOverride(v.Name.Value, v.Key != nil) {
 				own = append(own, l)
 			}
 		case *ast.BodySet, *ast.Drop, *ast.Expect:
@@ -30,13 +31,16 @@ func (e *expander) override(via int, s *ast.StepDecl, lines []ast.Stmt) {
 	e.apply(via, s, own)
 }
 
-// apply applies override lines to one step, in order.
+// apply applies override lines to one step, in order: a use's, or the lines
+// of the scenario it names, whose vars go last so that no drop removes them.
 func (e *expander) apply(via int, s *ast.StepDecl, lines []ast.Stmt) {
 	seenExpect := false
+	mine := map[*ast.Field]bool{} // the form and multipart parts these lines placed
+	var vars []ast.Stmt
 	for _, l := range lines {
 		switch v := l.(type) {
 		case *ast.Field:
-			if !token.IsUseLine(v.Name.Value) {
+			if !token.IsOverride(v.Name.Value, v.Key != nil) {
 				continue
 			}
 			req := e.request(s, v.Name)
@@ -48,6 +52,8 @@ func (e *expander) apply(via int, s *ast.StepDecl, lines []ast.Stmt) {
 				e.keyed(via, req, v)
 			case "body":
 				e.wholeBody(via, s, req, v)
+			case "form", "multipart":
+				part(req, v, mine)
 			}
 		case *ast.BodySet:
 			if req := e.request(s, v.Body); req != nil {
@@ -72,8 +78,20 @@ func (e *expander) apply(via int, s *ast.StepDecl, lines []ast.Stmt) {
 			x := ast.Clone(v, identity)
 			x.Comma = token.Token{}
 			s.Body = append(s.Body, x)
+		case *ast.Capture:
+			x := ast.Clone(v, identity)
+			x.Comma = token.Token{}
+			vars = append(vars, x)
 		}
 	}
+	for _, v := range vars {
+		name := v.(*ast.Capture).Name.Value
+		s.Body = slices.DeleteFunc(slices.Clone(s.Body), func(st ast.Stmt) bool {
+			c, ok := st.(*ast.Capture)
+			return ok && c.Name.Value == name
+		})
+	}
+	s.Body = append(s.Body, vars...)
 }
 
 // without is body less every statement of type T, in a fresh slice: the
@@ -119,6 +137,31 @@ func (e *expander) keyed(via int, req *ast.Request, f *ast.Field) {
 		}
 	}
 	b.Fields = append(b.Fields, placed(f))
+}
+
+// part is a form or multipart override. A request may send several parts of
+// one name, so the lines of that name together replace all the request's:
+// the first takes the place of the first one, and the rest follow it. mine
+// holds the parts placed so far.
+func part(req *ast.Request, f *ast.Field, mine map[*ast.Field]bool) {
+	b := block(req)
+	kept, at := b.Fields[:0:0], -1
+	for _, x := range b.Fields {
+		g, ok := x.(*ast.Field)
+		same := ok && g.Name.Value == f.Name.Value && sameKey(false, g.Key, f.Key)
+		if !same || mine[g] {
+			kept = append(kept, x)
+		}
+		if same && (at < 0 || mine[g]) {
+			at = len(kept)
+		}
+	}
+	if at < 0 {
+		at = len(kept)
+	}
+	p := placed(f)
+	mine[p] = true
+	b.Fields = slices.Insert(kept, at, ast.Stmt(p))
 }
 
 // sameKey reports whether two field keys are the same string literal. A key

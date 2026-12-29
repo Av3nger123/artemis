@@ -44,17 +44,18 @@ const (
 
 	// The collection kinds. A collection's request is requestDecl because
 	// request is already the api action's kind.
-	kindImport      = "import"
-	kindCollection  = "collection"
-	kindParam       = "param"
-	kindRequestDecl = "requestDecl"
-	kindUse         = "use"
-	kindPhase       = "phase"
-	kindBlockDecl   = "flow" // a block; the value stays "flow" for programs that read the JSON
-	kindClause      = "clause"
-	kindOption      = "option"
-	kindBodySet     = "bodySet"
-	kindDrop        = "drop"
+	kindImport       = "import"
+	kindCollection   = "collection"
+	kindParam        = "param"
+	kindRequestDecl  = "requestDecl"
+	kindUse          = "use"
+	kindItemScenario = "itemScenario"
+	kindPhase        = "phase"
+	kindBlockDecl    = "flow" // a block; the value stays "flow" for programs that read the JSON
+	kindClause       = "clause"
+	kindOption       = "option"
+	kindBodySet      = "bodySet"
+	kindDrop         = "drop"
 )
 
 // node encodes one node, or returns nil for one that is not there -- which a
@@ -102,6 +103,8 @@ func (e *enc) node(n ast.Node) *obj {
 		return e.param(v)
 	case *ast.RequestDecl:
 		return e.requestDecl(v)
+	case *ast.ItemScenario:
+		return e.itemScenario(v)
 	case *ast.UseDecl:
 		return e.useDecl(v)
 	case *ast.TagsDecl:

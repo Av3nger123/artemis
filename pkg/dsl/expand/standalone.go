@@ -1,6 +1,9 @@
 package expand
 
 import (
+	"fmt"
+	"slices"
+
 	"artemis/pkg/dsl/ast"
 	"artemis/pkg/dsl/check"
 	"artemis/pkg/dsl/diag"
@@ -40,8 +43,19 @@ func (e *expander) checkCollection(u *unit, c *ast.Collection) bool {
 	}
 	e.standing[c] = checking
 	for _, d := range c.Items {
-		if !e.checkItem(u, c, d) {
+		it, ok := d.(*ast.RequestDecl)
+		if !ok {
+			continue
+		}
+		if !e.checkItem(c, it, nil) {
+			// Its scenarios would only repeat the same error.
 			e.standing[c] = broken
+			continue
+		}
+		for _, s := range it.Scenarios {
+			if s, ok := s.(*ast.ItemScenario); ok && !e.checkItem(c, it, s) {
+				e.standing[c] = broken
+			}
 		}
 	}
 	if e.standing[c] == checking {
@@ -50,31 +64,38 @@ func (e *expander) checkCollection(u *unit, c *ast.Collection) bool {
 	return e.standing[c] == sound
 }
 
-// checkItem checks one request of c and reports whether it is sound. The
+// checkItem checks one request of c, as the scenario scen of it when that is
+// not nil, and reports whether it is sound. The
 // use table and the bag are scratch here: the step built is thrown away, and
 // the checker's diagnostics are reported with no Via, pointing at the
 // collection as written, not at a use.
-func (e *expander) checkItem(u *unit, c *ast.Collection, item ast.Decl) bool {
-	it, isRequest := item.(*ast.RequestDecl)
-	if !isRequest {
-		return true
-	}
-	name := &it.Name
+func (e *expander) checkItem(c *ast.Collection, it *ast.RequestDecl, scen *ast.ItemScenario) bool {
+	ref := c.Name.Value + "." + it.Name.Value
 
 	uses, bag, silent := e.res.Uses, e.bag, e.silent
 	e.res.Uses, e.bag = nil, diag.New()
 	defer func() { e.res.Uses = uses }()
 
-	vars := paramVars(inputs(it))
-	steps := []ast.Decl{requestStep(it, synth(token.Ident, it.Name.Value, it.Name.Value, token.Span{}), nil, identity)}
+	list := inputs(it)
+	e.rootCaptures(it.Body)
+	if scen != nil {
+		e.rootCaptures(scen.Lines)
+		set, _ := e.passed(ref+"."+scen.Name.Value, it, list, scen.Lines)
+		for i, in := range list {
+			if f := set[in.Name.Value]; f != nil {
+				list[i].Default = f.Value
+			}
+		}
+	}
+	vars := paramVars(list)
+	steps := []ast.Decl{e.requestStep(it, scen, synth(token.Ident, it.Name.Value, it.Name.Value, token.Span{}), nil, 0)}
 
-	e.rootCaptures(item)
 	ok := !e.bag.HasErrors() && e.silent == silent
 	if ok {
 		body := append(vars, steps...)
 		file := &ast.File{Scenarios: []ast.Decl{&ast.Scenario{
 			Keyword: synth(token.Ident, "scenario", "scenario", token.Span{}),
-			Name:    synth(token.String, quote(c.Name.Value+"."+name.Value), c.Name.Value+"."+name.Value, token.Span{}),
+			Name:    synth(token.String, quote(ref), ref, token.Span{}),
 			Body:    body,
 		}}}
 		_, cb := check.Check(file)
@@ -84,9 +105,15 @@ func (e *expander) checkItem(u *unit, c *ast.Collection, item ast.Decl) bool {
 
 	scratch := e.bag
 	e.bag, e.silent = bag, silent
-	ref := c.Name.Value + "." + name.Value
 	for _, d := range scratch.All() {
 		d.Span.Via = 0
+		if below := slices.IndexFunc(list, func(in input) bool {
+			return d.Code == diag.UnknownIdentifier && d.Message == fmt.Sprintf("unknown name %q", in.Name.Value)
+		}); below >= 0 {
+			d.Hint = list[below].Name.Value + " is an input too, but an input's value reads only the inputs declared above it"
+			e.bag.Add(d)
+			continue
+		}
 		if d.Code == diag.UnknownIdentifier && len(d.Suggestions) == 0 {
 			// Not a near miss: a name the scenario would have to supply,
 			// which a collection only ever takes as an input.
@@ -137,24 +164,17 @@ var observationRoots = func() map[string]bool {
 	return m
 }()
 
-// rootCaptures reports every capture item writes that is named after an
+// rootCaptures reports every capture body writes that is named after an
 // observation root. `as` renames a use's captures and every template read of
 // them, and a later step's read of the root itself is one: under `as z`,
 // `capture body = ...` then `expect body.y == 1` would read z_body.y.
-func (e *expander) rootCaptures(item ast.Decl) {
-	r, ok := item.(*ast.RequestDecl)
-	if !ok {
-		return
-	}
-	bodies := [][]ast.Stmt{r.Body}
-	for _, body := range bodies {
-		for _, st := range body {
-			c, ok := st.(*ast.Capture)
-			if !ok || !observationRoots[c.Name.Value] {
-				continue
-			}
-			e.bag.Error(c.Name.Span, diag.RootCapture, "an item may not write %q: it names a step's observation", c.Name.Value).
-				Hintf("rename it, e.g. %s_value; a later step's `%s` would be ambiguous", c.Name.Value, c.Name.Value)
+func (e *expander) rootCaptures(body []ast.Stmt) {
+	for _, st := range body {
+		c, ok := st.(*ast.Capture)
+		if !ok || !observationRoots[c.Name.Value] {
+			continue
 		}
+		e.bag.Error(c.Name.Span, diag.RootCapture, "an item may not write %q: it names a step's observation", c.Name.Value).
+			Hintf("rename it, e.g. %s_value; a later step's `%s` would be ambiguous", c.Name.Value, c.Name.Value)
 	}
 }
