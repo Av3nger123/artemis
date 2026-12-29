@@ -1,0 +1,91 @@
+# One endpoint as six requests: how a suite writes it without request scenarios.
+# documents.art is the same six as one request, and a test holds them equal.
+collection documents as "Documents" {
+  request upload as "Upload one document" {
+    var api_url = env("API_URL")
+    var token
+    var path = "../fixtures/photo.png"
+
+    post "${api_url}/documents" {
+      header "Authorization" = "Bearer ${token}"
+      multipart "file" = file(path)
+    }
+    timeout = "180s"
+    expect status == 200
+    expect body.document_id exists
+    var document_id = body.document_id
+  }
+
+  request upload_report as "Upload a report" {
+    var api_url = env("API_URL")
+    var token
+
+    post "${api_url}/documents" {
+      header "Authorization" = "Bearer ${token}"
+      multipart "file" = file("../fixtures/report.pdf")
+    }
+    timeout = "180s"
+    expect status == 200
+    expect body.document_id exists
+    var document_id = body.document_id
+  }
+
+  # the folder travels with the report
+  request upload_filed_report as "Upload a report to a folder" {
+    var api_url = env("API_URL")
+    var token
+    var folder_id
+    var folder_name
+
+    post "${api_url}/documents" {
+      header "Authorization" = "Bearer ${token}"
+      multipart "file" = file("../fixtures/report.pdf")
+      multipart "details" = to_json({"folder_id": folder_id, "folder_name": folder_name})
+    }
+    timeout = "180s"
+    expect status == 200
+    expect body.document_id exists
+    var document_id = body.document_id
+  }
+
+  request upload_text_file as "Upload a text file" {
+    var api_url = env("API_URL")
+    var token
+
+    post "${api_url}/documents" {
+      header "Authorization" = "Bearer ${token}"
+      multipart "file" = file("../fixtures/note.txt")
+    }
+    timeout = "60s"
+    expect status == 415
+    expect body.code == "wrong_type"
+  }
+
+  request upload_report_as_card as "Upload a report as a card" {
+    var api_url = env("API_URL")
+    var token
+
+    post "${api_url}/documents" {
+      header "Authorization" = "Bearer ${token}"
+      multipart "file" = file("../fixtures/report.pdf")
+      multipart "details" = to_json({"kind": "card"})
+    }
+    timeout = "60s"
+    expect status == 415
+    expect body.code == "wrong_type"
+  }
+
+  request upload_back_alone as "Upload the back of a card alone" {
+    var api_url = env("API_URL")
+    var token
+
+    post "${api_url}/documents" {
+      header "Authorization" = "Bearer ${token}"
+      multipart "file" = file("../fixtures/photo.png")
+      multipart "back" = file("../fixtures/photo.png")
+    }
+    timeout = "60s"
+    expect status == 400
+    expect body.code == "front_missing"
+  }
+}
