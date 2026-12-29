@@ -174,11 +174,63 @@ step. The vars after the action are the item's outputs, and the steps after
 the call read them, as `list the orders` reads `token`.
 
 A step's lines can change what that one call sends and expects: `header`,
-`query`, `body` and `body.<field>` lines override the request, `drop expects`
+`query`, `form`, `multipart`, `body` and `body.<field>` lines override the request, `drop expects`
 and `drop vars` remove the item's expects and outputs -- a 401 has no token to
 write -- and `expect` lines add new ones. `as bad` prefixes the call's outputs,
 `bad_token`, so a second call keeps the first one's values; without it, the
 second call's `token` replaces the first's.
+
+### Variations of one request
+
+Write one request per endpoint, and its variations as scenarios inside it:
+
+```art
+# collections/documents.art
+collection documents as "Documents" {
+
+  request upload as "Upload a document" {
+    var url = env("API_URL")
+    var token
+    var path = "../fixtures/w2.pdf"
+
+    post "${url}/documents" {
+      header "Authorization" = "Bearer ${token}"
+      multipart "file" = file(path)
+    }
+    expect status == 200
+    var document_id = body.document_id
+
+    scenario photo as "Upload a photo" { path = "../fixtures/w2.png" }
+
+    scenario text_file as "Upload a text file" {
+      path = "../fixtures/note.txt"
+      drop expects
+      drop vars
+      expect status == 415
+      var refused_because = body.code
+    }
+  }
+}
+```
+
+A step calls one by its name, `step refuse = documents.upload.text_file {}`,
+and `documents.upload` is still the plain request. A scenario takes the lines
+a step's call takes, and `var` for an output of its own. They come last in the
+request. The value a step passes wins over the scenario's, and the scenario's
+over the flow's.
+
+Send one, or the whole collection:
+
+```sh
+artemis run collections/documents.art --item documents.upload.text_file --arg token=abc
+artemis run collections/documents.art --item documents
+```
+
+The second sends every request in order, each followed by its scenarios. Each
+stands alone: a request that needs a token and has none fails with `needs
+token`, and the others still run.
+
+### Collection files
 
 A collection holds single items; steps in order are a flow. A collection file
 holds one collection and nothing else. `import "../collections/auth.art"` puts
