@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -158,7 +159,7 @@ const noValue = "artemis_no_value"
 // file's item upload, `docs.upload.text_file` one that calls that scenario of
 // it, and `docs` a step for each item in the order they are written, each
 // followed by one for each of its scenarios. The vars an item writes pass down
-// as they do in any flow; a scenario's are renamed by the step's own id, so
+// as they do in any flow; a scenario's are renamed, by the step's own id, so
 // that a variation never replaces a value the items below read.
 // docs is only the name the flow imports the file as -- any name a step can
 // call an item by -- and the steps, their vars and the report are named by
@@ -216,6 +217,11 @@ func itemFlow(tree *ast.File, ref string, args map[string]any) (string, map[stri
 	var b strings.Builder
 	missing := map[string][]string{}
 	written := map[string]bool{} // what the plain items above write
+	reads := func(prefix string) bool {
+		return slices.ContainsFunc(items, func(x *ast.RequestDecl) bool {
+			return slices.ContainsFunc(x.Inputs, func(in *ast.VarDecl) bool { return strings.HasPrefix(in.Name.Value, prefix) })
+		})
+	}
 	step := func(x *ast.RequestDecl, scen *ast.ItemScenario) {
 		// The step's id is the item's; it reads its label, or else the
 		// reference the run was asked for.
@@ -225,7 +231,13 @@ func itemFlow(tree *ast.File, ref string, args map[string]any) (string, map[stri
 			id = freeID(token.SnakeFrom(x.Name.Text+"_"+scen.Name.Text), used)
 			call, labelled = call+"."+scen.Name.Text, scen.Label.Text != ""
 			if whole {
-				as = " as " + id
+				// Not the id where an input has a name that starts so: the
+				// item with that input would read this scenario's output.
+				prefix := id
+				for reads(prefix + "_") {
+					prefix += "_"
+				}
+				as = " as " + prefix
 			}
 			for _, l := range scen.Lines {
 				if f, ok := l.(*ast.Field); ok && !token.IsOverride(f.Name.Value, f.Key != nil) {

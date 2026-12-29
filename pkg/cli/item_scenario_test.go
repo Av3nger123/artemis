@@ -219,6 +219,32 @@ func TestAnItemWithNoTokenFailsAlone(t *testing.T) {
 	}
 }
 
+// An input may be named as a scenario's renamed output would be.
+func TestAScenariosOutputReachesNoLaterInput(t *testing.T) {
+	src := `collection docs {
+  request login {
+    var base
+    get "${base}/login"
+    expect status == 200
+    scenario admin { var token = body.token }
+  }
+  request report {
+    var base
+    var login_admin_token = "none"
+    get "${base}/report/${login_admin_token}"
+    expect status == 200
+  }
+}
+`
+	base, seen := docsServer(t)
+	if _, err := runItem(t, src, "docs", "--arg", "base="+base); err != nil {
+		t.Error(err)
+	}
+	if got := seen(); !slices.Equal(got, []string{"/login", "/login", "/report/none"}) {
+		t.Errorf("sent %v", got)
+	}
+}
+
 func TestAFailedLoginFailsWhatNeedsItsToken(t *testing.T) {
 	src := docsColl[:strings.LastIndex(docsColl, "}")] + "  request ping {\n    var base\n    get \"${base}/ping\"\n    expect status == 200\n  }\n}\n"
 	base, seen := docsServer(t)
